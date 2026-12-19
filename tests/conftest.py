@@ -12,7 +12,7 @@ PG_HOST = os.environ.get("PGHOST", "localhost")
 PG_PORT = os.environ.get("PGPORT", "5432")
 PG_ADMIN_USER = os.environ.get("PGUSER", "postgres")
 PG_ADMIN_PASSWORD = os.environ.get("PGPASSWORD", "")
-TEST_DB = "agentplatform_test"
+TEST_DB = os.environ.get("AGENTPLATFORM_TEST_DB", "agentplatform_test")  # set per worker to run suites in parallel
 
 
 def _dsn(user: str, password: str, db: str) -> str:

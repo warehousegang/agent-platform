@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Agent platform{% endblock %}
+{% block body %}
+<h1>Sign in</h1>
+<p class="sub">Paste a user token. Generate one with <code>python -m agentplatform.tokens</code>.</p>
+<form method="post" action="/login">
+  {% if error %}<p class="err">{{ error }}</p>{% endif %}
+  <textarea name="token" required autofocus></textarea>
+  <button type="submit">Sign in</button>
+</form>
+{% endblock %}

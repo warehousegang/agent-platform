@@ -189,6 +189,8 @@ def run_trial(client: TenantConfig, sc: Scenario, live_model: str | None) -> Tri
 def run_suite(clients: list[TenantConfig], k: int = 5, live_model: str | None = None,
               evals_dir: Path = ROOT / "evals") -> list[ScenarioResult]:
     shared = load_scenarios(evals_dir / "shared")
+    if not shared:  # never pass by running nothing (e.g. evals/ missing from a deploy image)
+        raise FileNotFoundError(f"no shared eval scenarios found in {evals_dir / 'shared'}")
     results = []
     for client in clients:
         for sc in shared + load_scenarios(evals_dir / "tenants" / client.id):

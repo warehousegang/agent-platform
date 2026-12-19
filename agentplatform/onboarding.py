@@ -136,7 +136,7 @@ def client_status(conn, cfg: TenantConfig) -> dict:
     }
     ttfv = None
     if row["first_completed"]:
-        ttfv = (row["first_completed"] - row["created_at"]).total_seconds()
+        ttfv = max(0.0, (row["first_completed"] - row["created_at"]).total_seconds())
     return {"tenant": tid, "name": cfg.name, "created_at": row["created_at"], "runs": row["runs"],
             "documents": row["documents"], "checklist": [(k, label, done[k]) for k, label in CHECKLIST],
             "live": all(done.values()), "time_to_first_value_s": ttfv, "latest_eval": ev, "findings": findings}

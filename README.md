@@ -166,5 +166,7 @@ The client companies in `tenants/` are fictional.
 
 ## Not built yet
 
-Calibrated eval gate in CI, sandboxed execution for code-running tools, per-client identity provider (OIDC), an enterprise context graph past documents and
-contacts, and a deployed scale-to-zero environment. Tracked as issues.
+* **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
+* **Enterprise context graph** that goes past documents and contacts to a client's systems and how they connect.
+* **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
+* **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.

@@ -117,6 +117,12 @@ DROP TRIGGER IF EXISTS audit_no_update ON platform.audit_events;
 CREATE TRIGGER audit_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.audit_events
   FOR EACH STATEMENT EXECUTE FUNCTION platform.audit_is_append_only();
 
+-- Upgrades: a client that already had runs when created_at was added gets its earliest run time,
+-- so time to first value never goes negative.
+UPDATE platform.tenants t SET created_at = r.first_run
+  FROM (SELECT tenant_id, min(started_at) AS first_run FROM platform.runs GROUP BY tenant_id) r
+ WHERE r.tenant_id = t.id AND r.first_run < t.created_at;
+
 -- ---------------------------------------------------------------- row-level security
 DO $$
 DECLARE t text;

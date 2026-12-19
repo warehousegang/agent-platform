@@ -17,12 +17,28 @@ roles:
   ingest_documents: [ops_lead]
   search_documents: [ops_lead, staff]
   read_document: [ops_lead, staff]
+  get_entity: [ops_lead, staff]
   crm_upsert_contact: [ops_lead]
 agents:
   document_intake:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Documents are carrier onboarding packets. Save the carrier's dispatch contact."
+  context_lookup:               # read-only: answers questions from the context graph
+    enabled: true
+    tools: [get_entity]
+entity_types:   # the context graph: what exists and who may see it (ADR 0009)
+  company:
+    description: A carrier Lakeshore works with.
+    acl_roles: [ops_lead, staff]
+  contact:
+    description: A carrier's dispatch contact.
+    acl_roles: [ops_lead]          # staff sees the company, never who the contact is
+    attributes: [email]
+  document:
+    description: The source document a contact was taken from. Never wider than the document's own ACL.
+    acl_roles: [ops_lead, staff]
+    attributes: [document_id]
 evals:
   pass_bar: 0.9
   users: {writer: ops-lead, reader: staff-member}

@@ -23,7 +23,8 @@ class Finding:
     fix: str
 
 
-def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None) -> list[Finding]:
+def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None,
+                 promoted: frozenset[str] = frozenset()) -> list[Finding]:
     tools = load_all()
     out: list[Finding] = []
     user_roles = {u.id: set(u.roles) for u in cfg.users}
@@ -45,7 +46,23 @@ def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None) -> list[F
             elif not any(allowed & r for r in user_roles.values()):
                 out.append(Finding("warning", f"no user has a role that can use '{t}'",
                                    f"give a user one of {sorted(allowed)}"))
-            if tools[t].status == "experimental":
+            prefix = tools[t].secret_prefix
+            if prefix:
+                conn_cfg = cfg.connectors.get(t)
+                if conn_cfg is None:
+                    out.append(Finding("error", f"'{t}' needs a per-client secret",
+                                       f"add connectors: {{{t}: {{secret: {prefix}<CLIENT>}}}} and set that "
+                                       "variable in the host's secret store"))
+                else:
+                    for key in ("secret", "eval_secret"):
+                        value = getattr(conn_cfg, key)
+                        if value and not value.startswith(prefix):
+                            out.append(Finding("error", f"connectors.{t}.{key} '{value}' must start with {prefix}",
+                                               f"rename it, e.g. {prefix}{cfg.id.split('-')[0].upper()}"))
+                    if not conn_cfg.eval_secret:
+                        out.append(Finding("warning", f"'{t}' has no eval_secret, so evals can't exercise it",
+                                           "point eval_secret at a sandbox or test account, never the client's own"))
+            if tools[t].status == "experimental" and t not in promoted:
                 out.append(Finding("warning", f"'{t}' is experimental (owner: {tools[t].owner})",
                                    "fine for a pilot; ask the platform team to promote it before go-live"))
     if "ingest_documents" not in cfg.roles:
@@ -126,7 +143,8 @@ def client_status(conn, cfg: TenantConfig) -> dict:
     ev = conn.execute(
         """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, created_at
              FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 1""", (tid,)).fetchone()
-    findings = check_config(cfg)
+    from .promotion import promoted
+    findings = check_config(cfg, promoted=frozenset(promoted(conn)))
     done = {
         "config": not any(f.level == "error" for f in findings),
         "users": row["users"] > 0,

@@ -72,15 +72,22 @@ def home(request: Request, ap_session: str | None = Cookie(default=None)):
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, "sso": _sso_offered()})
+
+
+def _sso_offered() -> bool:
+    """Show the identity-provider sign-in only when some client has it set up, and never in the demo."""
+    from .sso import any_tenant_has_sso
+
+    return not demo_mode() and any_tenant_has_sso()
 
 
 @router.post("/login", response_class=HTMLResponse)
 def login(request: Request, token: str = Form(...)):
     token = token.strip()
     if _page_principal(token) is None:
-        return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid."},
-                                          status_code=401)
+        return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid.",
+                                                                  "sso": _sso_offered()}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=request.url.scheme == "https",
                     max_age=3600)
@@ -121,10 +128,19 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
             """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, started_at,
                       extract(epoch FROM ended_at - started_at)::float AS duration_s
                  FROM platform.runs ORDER BY started_at DESC LIMIT 20""").fetchall()
+        links = _graph_links(conn, p)
     if not rows:
         raise HTTPException(404, "unknown tenant")
-    return templates.TemplateResponse(request, "tenant.html",
-                                      {"who": _who(p), "row": rows[0], "runs": runs, "demo": demo_mode()})
+    return templates.TemplateResponse(request, "tenant.html", {"who": _who(p), "row": rows[0], "runs": runs,
+                                                               "links": links, "demo": demo_mode()})
+
+
+def _graph_links(conn, p: Principal) -> list[dict]:
+    """Context-graph links this user may see both ends of. Roles come from the control plane (ADR 0009)."""
+    from .graph import visible_links
+
+    user = conn.execute("SELECT roles FROM platform.users WHERE id = %s", (p.user_id,)).fetchone()
+    return visible_links(conn, user["roles"]) if user else []
 
 
 @router.get("/runs/{run_id}", response_class=HTMLResponse)
@@ -328,19 +344,23 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
     p = _fde(ap_session)
     if isinstance(p, RedirectResponse):
         return p
+    from .promotion import effective_status, history, promoted
+
     with control_plane_tx() as conn:
         rows = conn.execute("SELECT config FROM platform.tenants "
                             "WHERE coalesce(config->>'kind', 'client') = 'client'").fetchall()
+        promos, reviews = promoted(conn), history(conn)
     configs = [TenantConfig.model_validate({**r["config"], "users": []}) for r in rows]
     tools = []
     for name, t in sorted(load_all().items()):
         used = sorted(c.id for c in configs if any(name in a.tools for a in c.agents.values() if a.enabled))
-        tools.append({"name": name, "description": t.description, "status": t.status, "owner": t.owner,
-                      "writes": t.writes, "used_by": used})
+        tools.append({"name": name, "description": t.description, "status": effective_status(name, t, promos),
+                      "owner": t.owner, "writes": t.writes, "used_by": used, "promotion": promos.get(name)})
     agents = {}
     for c in configs:
         for a, ac in c.agents.items():
             if ac.enabled:
                 agents.setdefault(a, []).append(c.id)
     return templates.TemplateResponse(request, "fde_catalog.html",
-                                      {"who": _who(p), "tools": tools, "agents": agents})
+                                      {"who": _who(p), "tools": tools, "agents": agents,
+                                       "reviews": reviews})

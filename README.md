@@ -55,6 +55,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | An unsafe tool (extra args, identity fields, a write without a validator) can't even load | `test_registry_refuses_unsafe_tools` |
 | FDEs see only their assigned clients, and only metadata, never client data | `tests/test_fde.py` |
 | A change that drops any client below its pass bar can't merge | CI step "Eval gate", `tests/test_eval_gate.py` |
+| A connector can't be promoted while any review check fails, and every review is on an append-only record | `tests/test_promotion.py` |
 
 The isolation tests were checked by turning row-level security off: six of them fail.
 
@@ -128,6 +129,26 @@ Admin scoreboard
   northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
 ```
 
+## Context graph
+
+Each client also gets a small graph of entities (company, contact, document) and how they
+connect. Entity types and who may see each one are declared in the client's YAML under
+`entity_types`. After every contact write, code (not the model) links the contact to its company
+and source document, validated like any write and idempotent on reruns. The `get_entity` tool
+(on the read-only `context_lookup` agent) filters the entity and its neighbors by the user's
+roles before returning anything, so a hidden entity leaves no id, name or count behind. The
+client's page shows the links the signed-in user may see. Proved by `tests/test_context_graph.py`
+and the `restricted-entity` eval. See [ADR 0009](docs/adr/0009-enterprise-context-graph.md).
+
+## Sign-in through a client's identity provider
+
+Add an `sso:` block (issuer, client id, the *name* of the env var holding the client secret, and
+a group-to-role map) to a client's YAML and its users sign in at `/sso/<client>/login` with
+authorization code + PKCE. The tenant comes from the issuer that signed the ID token, users must
+be declared in the YAML, and IdP groups can narrow roles but never add to them. Tested against an
+in-process fake IdP (`tests/test_sso.py`); off in `DEMO_MODE`. See
+[ADR 0010](docs/adr/0010-per-client-oidc.md).
+
 ## Public demo (Railway)
 
 `DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
@@ -149,6 +170,29 @@ model (no AI spend), and the JSON API's tenant routes are closed. See
 
 `python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
 
+## A real CRM connector, and promotion to stable
+
+`crm_sandbox_upsert` writes contacts to a client's HubSpot through the CRM v3 contacts API (search
+by email, then update or create, so reruns never duplicate). It was scaffolded with
+`agentplatform tool new crm_sandbox_upsert --writes` and took **4 minutes from scaffold to passing
+contract tests and evals, against a local fake HubSpot** (`tests/fake_hubspot.py`), by a coding
+agent that had already read the codebase. It has **not yet been verified against a real HubSpot
+account.** Each client's token is a host variable named in its YAML, never stored in the repo,
+and evals use a separate test-account token so they never write to the client's CRM:
+
+```yaml
+roles: {crm_sandbox_upsert: [ops_lead]}           # in place of crm_upsert_contact
+agents: {document_intake: {tools: [search_documents, read_document, crm_sandbox_upsert]}}
+connectors:
+  crm_sandbox_upsert: {secret: HUBSPOT_TOKEN_LAKESHORE, eval_secret: HUBSPOT_TOKEN_LAKESHORE_EVAL}
+```
+
+`agentplatform tool promote <name> --reviewer <id>` moves a connector to stable only if its
+contract tests pass, a live client uses it with no leaks in its latest evals, its module docstring
+has a README section, and the reviewer isn't the owner. Every review goes on an append-only record
+shown on `/fde/catalog`. See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
+docstring.
+
 ## How it's put together
 
 See [docs/architecture.md](docs/architecture.md) for the full picture and
@@ -164,9 +208,23 @@ See [docs/architecture.md](docs/architecture.md) for the full picture and
 
 The client companies in `tenants/` are fictional.
 
+### Sandboxed tool workers
+
+Every tool call runs in its own short-lived worker process (`agentplatform/worker.py`), not in
+the API process. The worker gets only the run credential, the tool name and the arguments; it
+verifies the credential itself and takes the tenant from it. Each call has a wall-clock limit,
+a memory limit (`budgets.max_tool_seconds`, `budgets.max_tool_memory_mb`), a scrubbed
+environment, a fresh temp directory, and no network except the database. A tool that hangs or
+runs out of memory is killed, and the run ends as `failed` with the reason in the audit log.
+`TOOL_EXECUTION=inprocess` switches back to the old behaviour. This contains faults in our own
+tools; it is not a boundary for untrusted code. [ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)
+covers what is enforced and the microVM or managed-sandbox step that untrusted code tools need.
+
 ## Not built yet
 
-* **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
-* **Enterprise context graph** that goes past documents and contacts to a client's systems and how they connect.
-* **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
-* **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.
+* **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
+  memory, network, processes) but share the OS user and database login; running code a client or
+  model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).
+* **Live HubSpot verification.** The connector is tested against a local fake HubSpot; it still needs
+  one run against a real developer test account.
+* **Events in the context graph.** Entities and relationships exist; events are only in the audit log.

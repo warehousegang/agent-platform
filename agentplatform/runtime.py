@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import policy
+from . import policy, sandbox
 from .config import TenantConfig
 from .db import tenant_tx
 from .identity import Principal, mint_run_credential, verify_run_credential
@@ -28,10 +28,14 @@ BASE_INSTRUCTIONS = (
 AGENT_INSTRUCTIONS = {
     "document_intake": (
         "Task: find the documents that match the user's request with search_documents, read each one "
-        "with read_document, and save each document's primary contact with crm_upsert_contact, "
+        "with read_document, and save each document's primary contact with the CRM write tool you were given, "
         "copying the name and email exactly as written in the document. If a document has no contact "
         "with an email, skip it. When finished, reply with one sentence saying how many documents you "
         "processed and how many contacts you saved."
+    ),
+    "context_lookup": (
+        "Task: answer the user's question about a company, contact or document using get_entity. "
+        "Report only what get_entity returns; if it says not_found, say you found nothing."
     ),
 }
 
@@ -82,8 +86,10 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
     if agent_cfg is None or not agent_cfg.enabled:
         raise AgentNotAllowed(f"agent '{agent}' is not enabled for tenant '{cfg.id}'")
 
-    # Roles come from the control plane's user table, not just the token.
-    principal = Principal(principal.user_id, principal.tenant_id, frozenset(user["roles"]))
+    # Roles come from the control plane's user table, not just the token. A session can only narrow
+    # them (single sign-on maps IdP groups to roles, ADR 0010), never add to them.
+    roles = frozenset(user["roles"])
+    principal = Principal(principal.user_id, principal.tenant_id, roles & principal.roles)
     cred = mint_run_credential(principal, set(agent_cfg.tools))
     b = cfg.budgets
     price_in = Decimal(str(cfg.model.usd_per_mtok_input)) / 1_000_000
@@ -147,14 +153,19 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
             if decision.security:
                 review_reasons.append("agent tried to set tenant or identity")
         else:
-            tool = TOOLS[call.name]
-            args = tool.args_model.model_validate(call.args)
             try:
-                with tenant_tx(verified.tenant_id) as conn:
-                    result = tool.run(verified, conn, args)
+                outcome = sandbox.run_tool(verified, call.name, call.args, sandbox.Limits.from_budgets(b))
+                result = outcome.result
+                if outcome.blocked:
+                    review_reasons.append("a tool tried a blocked action in the sandbox")
+                if isinstance(result, dict) and result.get("needs_review"):  # e.g. a connector call failed
+                    review_reasons.append(f"{call.name} reported an error")
             except ValidationFailed as exc:
                 review_reasons.append("a proposed write failed validation")
                 result = {"status": "validation_failed", "reason": str(exc)}
+            except sandbox.ToolStopped as exc:  # hung, out of memory, or refused by the worker
+                result = {"status": "stopped", "reason": str(exc)}
+                status, stop_reason = "failed", f"tool '{call.name}' {exc}"[:500]
         _audit(cfg.id, event_type="tool_call", tool=call.name,
                decision="allow" if decision.allow else "deny", reason=decision.reason,
                input=call.args, result=result, **common)

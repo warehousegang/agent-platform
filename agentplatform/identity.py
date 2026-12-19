@@ -5,8 +5,8 @@
   one run and an explicit tool list. Tools trust only this credential for tenant and user,
   so a model cannot talk its way into another tenant by putting an id in its arguments.
 
-Dev uses HS256 with a shared secret. In production this would be an IdP per client (OIDC)
-for users, and asymmetric keys or a token service for run credentials.
+Dev uses HS256 with a shared secret. Clients with SSO sign users in through their own IdP (``sso.py``,
+ADR 0010), which then issues this same session. Run credentials would move to asymmetric keys.
 """
 
 from __future__ import annotations

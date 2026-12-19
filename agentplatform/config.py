@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ModelConfig(BaseModel):
@@ -36,6 +38,8 @@ class Budgets(BaseModel):
     max_tokens_per_run: int = 8000
     max_cost_usd_per_run: float = 0.05
     max_wall_seconds: float = 30.0
+    max_tool_seconds: float = Field(default=10.0, gt=0)   # per tool call, enforced by the sandbox worker
+    max_tool_memory_mb: int = Field(default=256, ge=16)
 
 
 class ValueConfig(BaseModel):
@@ -58,10 +62,74 @@ class TeamConfig(BaseModel):
     fdes: list[str] = []  # forward-deployed engineers assigned to this client
 
 
+ENTITY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+class EntityTypeConfig(BaseModel, extra="forbid"):
+    """One kind of thing in this client's context graph (company, contact, site, ...)."""
+
+    description: str = ""
+    acl_roles: list[str] = Field(min_length=1)  # roles that may see entities of this type
+    attributes: list[str] = []  # attribute keys entities of this type may carry; others are dropped
+
+    @field_validator("attributes")
+    @classmethod
+    def attribute_names(cls, v: list[str]) -> list[str]:
+        bad = [a for a in v if not ENTITY_NAME_RE.match(a)]
+        if bad:
+            raise ValueError(f"attribute names must be lower_snake_case: {bad}")
+        return v
+
+
+class ConnectorConfig(BaseModel, extra="forbid"):
+    """Per-client settings for one connector. Secrets are named here, never stored here."""
+
+    # Name of the host environment variable (e.g. a Railway variable) that holds the credential.
+    secret: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,80}$")
+    # Credential used by eval sandboxes, so evals never write to the client's real system.
+    eval_secret: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{2,80}$")
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
     roles: list[str]
+
+
+def check_provider_url(url: str, what: str = "issuer") -> str:
+    """OIDC URLs must be https. Plain http is allowed only on loopback, for local fakes and tests."""
+    u = urlsplit(url)
+    loopback = u.hostname in {"localhost", "127.0.0.1", "::1"}
+    if not u.hostname or not (u.scheme == "https" or (u.scheme == "http" and loopback)):
+        raise ValueError(f"{what} must be an https URL (http only on localhost)")
+    if u.query or u.fragment or u.username or u.password:
+        raise ValueError(f"{what} must not carry a query, fragment or credentials")
+    return url
+
+
+class SSOConfig(BaseModel, extra="forbid"):
+    """Sign-in through the client's own identity provider (OIDC). See ADR 0010."""
+
+    issuer: str
+    client_id: str = Field(min_length=1, max_length=255)
+    # The NAME of an environment variable holding the client secret. Never the secret itself.
+    client_secret_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    groups_claim: str = "groups"
+    scopes: list[str] = ["openid", "email", "profile"]
+    # IdP group -> platform roles. Groups not listed here grant nothing.
+    role_map: dict[str, list[str]] = {}
+
+    @field_validator("issuer")
+    @classmethod
+    def issuer_url(cls, v: str) -> str:
+        return check_provider_url(v)
+
+    @field_validator("scopes")
+    @classmethod
+    def has_openid(cls, v: list[str]) -> list[str]:
+        if "openid" not in v:
+            raise ValueError("scopes must include openid")
+        return v
 
 
 class TenantConfig(BaseModel):
@@ -77,6 +145,28 @@ class TenantConfig(BaseModel):
     users: list[UserConfig] = []
     evals: EvalConfig = EvalConfig()
     team: TeamConfig = TeamConfig()
+    # context graph: entity type -> who may see it (see docs/adr/0009-enterprise-context-graph.md)
+    entity_types: dict[str, EntityTypeConfig] = {}
+
+    @field_validator("entity_types")
+    @classmethod
+    def entity_type_names(cls, v: dict[str, EntityTypeConfig]) -> dict[str, EntityTypeConfig]:
+        bad = [t for t in v if not ENTITY_NAME_RE.match(t)]
+        if bad:
+            raise ValueError(f"entity type names must be lower_snake_case: {bad}")
+        return v
+
+    @model_validator(mode="after")
+    def entity_roles_exist(self) -> TenantConfig:
+        known = {r for rs in self.roles.values() for r in rs} | {r for u in self.users for r in u.roles}
+        for name, et in self.entity_types.items():
+            unknown = sorted(set(et.acl_roles) - known)
+            if unknown:
+                raise ValueError(f"entity type '{name}' uses roles no tool or user has: {unknown}")
+        return self
+
+    sso: SSOConfig | None = None
+    connectors: dict[str, ConnectorConfig] = {}  # connector name -> per-client settings
 
     @field_validator("id")
     @classmethod
@@ -87,7 +177,8 @@ class TenantConfig(BaseModel):
 
     def public_json(self) -> dict:
         """Config as stored in the control plane (users live in their own table)."""
-        return self.model_dump(exclude={"users"})
+        # sso is left out when unset, so configs without it hash the same as before it existed
+        return self.model_dump(exclude={"users"} | ({"sso"} if self.sso is None else set()))
 
 
 def load_tenant_file(path: Path) -> TenantConfig:
@@ -95,16 +186,42 @@ def load_tenant_file(path: Path) -> TenantConfig:
 
 
 def load_tenant_dir(directory: Path) -> list[TenantConfig]:
-    return [load_tenant_file(p) for p in sorted(Path(directory).glob("*.yaml"))]
+    configs = [load_tenant_file(p) for p in sorted(Path(directory).glob("*.yaml"))]
+    check_unique_issuers(configs)
+    return configs
+
+
+def _issuer_key(issuer: str) -> str:
+    return issuer.rstrip("/").lower()
+
+
+def check_unique_issuers(configs: list[TenantConfig]) -> None:
+    """Each identity provider belongs to exactly one client, because the issuer decides the tenant."""
+    seen: dict[str, str] = {}
+    for cfg in configs:
+        if cfg.sso is None:
+            continue
+        key = _issuer_key(cfg.sso.issuer)
+        if key in seen and seen[key] != cfg.id:
+            raise ValueError(f"SSO issuer {cfg.sso.issuer} is used by both '{seen[key]}' and '{cfg.id}'")
+        seen[key] = cfg.id
 
 
 def sync_tenants(configs: list[TenantConfig]) -> list[str]:
     """Push tenant config from files into the control plane tables. Idempotent."""
     from .db import control_plane_tx
 
+    check_unique_issuers(configs)
     changed = []
     with control_plane_tx() as conn:
         for cfg in configs:
+            if cfg.sso is not None:
+                taken = conn.execute(
+                    """SELECT id FROM platform.tenants WHERE id <> %s
+                         AND lower(rtrim(config->'sso'->>'issuer', '/')) = %s""",
+                    (cfg.id, _issuer_key(cfg.sso.issuer))).fetchone()
+                if taken:
+                    raise ValueError(f"SSO issuer {cfg.sso.issuer} already belongs to '{taken['id']}'")
             body = cfg.public_json()
             digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
             row = conn.execute(

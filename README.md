@@ -8,6 +8,12 @@ what each client got out of it.
 It's deliberately small. The goal is to make the hard parts real, end to end: tenancy,
 permissions, audit, write gates and cost limits. Everything else is left for later.
 
+![Every client side by side](docs/img/admin.png)
+
+A run's audit trail, showing a blocked attempt to read another client's document:
+
+![Audit trail of a blocked cross-tenant attempt](docs/img/run.png)
+
 ## What it proves
 
 | Claim | Where it's tested |
@@ -23,6 +29,7 @@ permissions, audit, write gates and cost limits. Everything else is left for lat
 
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
+| Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | A change that drops any client below its pass bar can't merge | CI step "Eval gate", `tests/test_eval_gate.py` |
 
 The isolation tests were checked by turning row-level security off: six of them fail.
@@ -61,8 +68,14 @@ createdb -h localhost -U postgres agentplatform   # password: postgres
 pip install -e ".[dev]"
 python -m agentplatform.demo                      # two fictional clients, one injection attempt
 PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres pytest -q
-uvicorn agentplatform.api:app --reload            # HTTP API
+uvicorn agentplatform.api:app --reload            # API + pages at http://127.0.0.1:8000
+python -m agentplatform.tokens --admin            # paste into /login to see every client
+python -m agentplatform.tokens dana northwind-hvac  # or sign in as one client's user
 ```
+
+Pages: `/admin` (every client side by side, numbers only), `/tenant` (one client's last 20
+runs) and `/runs/<id>` (a run's full audit trail). Sign-in keeps the token in an HttpOnly cookie,
+never in a URL. Client pages read through row-level security, so another client's run is a 404.
 
 ### With a real model
 

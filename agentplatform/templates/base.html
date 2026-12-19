@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Agent platform{% endblock %}</title>
+<style>
+  :root { --ink:#1d1d1b; --muted:#6b6a66; --line:#e4e2dc; --bg:#faf9f6; --card:#fff;
+          --ok:#1f7a4d; --warn:#9a5b00; --bad:#b3261e; --accent:#3b5bdb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         color:var(--ink); background:var(--bg); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 28px;
+           border-bottom:1px solid var(--line); background:var(--card); }
+  header a { color:var(--muted); text-decoration:none; margin-left:16px; }
+  main { max-width:1100px; margin:0 auto; padding:28px; }
+  h1 { font-size:22px; font-weight:600; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:28px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card .k { color:var(--muted); font-size:12px; }
+  .card .v { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line);
+          border-radius:10px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:500; background:#f3f2ee; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr:last-child td { border-bottom:none; }
+  a { color:var(--accent); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:500; }
+  .completed, .allow { background:#e6f4ec; color:var(--ok); }
+  .needs_review, .stopped_budget { background:#fdf1dc; color:var(--warn); }
+  .failed, .deny { background:#fbe7e5; color:var(--bad); }
+  pre { margin:0; white-space:pre-wrap; word-break:break-word; font-size:12px; color:#3d3c38; max-width:420px; }
+  form { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; max-width:560px; }
+  textarea { width:100%; min-height:110px; font:13px ui-monospace, monospace; padding:8px; }
+  button { margin-top:10px; padding:8px 16px; border:0; border-radius:8px; background:var(--ink); color:#fff; cursor:pointer; }
+  .err { color:var(--bad); }
+  .note { color:var(--muted); font-size:13px; margin-top:24px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Agent platform</strong>
+  <nav>{% if who %}<span class="sub">{{ who }}</span><a href="/logout">Sign out</a>{% endif %}</nav>
+</header>
+<main>{% block body %}{% endblock %}</main>
+</body>
+</html>

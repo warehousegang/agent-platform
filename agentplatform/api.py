@@ -14,6 +14,15 @@ from .scoreboard import scoreboard
 app = FastAPI(title="Agent platform", version="0.1.0")
 
 
+def _mount_pages() -> None:
+    from .web import router
+
+    app.include_router(router)
+
+
+_mount_pages()
+
+
 def principal(authorization: str = Header(...)) -> Principal:
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:

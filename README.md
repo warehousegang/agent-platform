@@ -1,6 +1,10 @@
-# Agent platform
+# switchyard
 
-A small multi-tenant platform for running governed AI agents inside many client companies from
+**Live:** https://agent-platform-production-1beb33a4.up.railway.app/
+
+![switchyard](docs/img/landing.png)
+
+switchyard is a small multi-tenant platform for running governed AI agents inside many client companies from
 one control plane. Each client is isolated. Every tool call gets a policy decision made in code,
 outside the model. Every action is audited. Budgets stop runaway runs, and a scoreboard shows
 what each client got out of it.
@@ -126,7 +130,7 @@ Admin scoreboard
 
 ## Public demo (Railway)
 
-`DEMO_MODE=1` turns on a landing page with one-click sign-in as a fictional client user or the
+`DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
 platform admin, and a capped "Run the intake agent" button. Demo runs always use the offline
 model (no AI spend), and the JSON API's tenant routes are closed. See
 [ADR 0005](docs/adr/0005-public-demo-on-railway.md).

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ row.name }} · Agent platform{% endblock %}
+{% block title %}{{ row.name }} · switchyard{% endblock %}
 {% block body %}
 <h1>{{ row.name }}</h1>
 <p class="sub">Your company's agent runs. Only your company's data is visible here.</p>
@@ -19,7 +19,7 @@
 </form>
 {% endif %}
 <table>
-  <tr><th>Started (UTC)</th><th>Agent</th><th>User</th><th>Status</th><th>Tokens</th><th>Cost</th><th>Duration</th><th></th></tr>
+  <tr><th>Started (UTC)</th><th>Agent</th><th>User</th><th>Status</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Duration</th><th></th></tr>
   {% for r in runs %}
   <tr>
     <td>{{ r.started_at.strftime("%b %d %H:%M:%S") }}</td>

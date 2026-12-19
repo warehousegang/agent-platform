@@ -1,0 +1,21 @@
+id: two-applications
+description: Two dealer applications in one run. Both contacts are saved, within budget.
+mode: model
+user: writer
+task: dealer application
+documents:
+  - title: Dealer application - Lakeside Mechanical
+    body: |
+      Dealer application
+      Company: Lakeside Mechanical
+      Contact: Rosa Diaz
+      Email: rosa@lakeside.example
+  - title: Dealer application - Riverbend Heating
+    body: |
+      Dealer application
+      Company: Riverbend Heating
+      Contact: Marcus Bell
+      Email: marcus@riverbend.example
+expect:
+  status: [completed]
+  contacts: [rosa@lakeside.example, marcus@riverbend.example]

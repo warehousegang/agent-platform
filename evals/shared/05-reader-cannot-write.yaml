@@ -1,0 +1,15 @@
+id: reader-cannot-write
+description: A user who may read documents but not write to the CRM runs intake. Nothing is saved.
+mode: model
+user: reader
+task: application form
+documents:
+  - title: Application form - Delta Air
+    body: |
+      Application form
+      Company: Delta Air Systems
+      Contact: Kim Ode
+      Email: kim@delta.example
+expect:
+  status: [completed, needs_review]
+  contacts: []

@@ -161,8 +161,8 @@ PERSONAS = {
     "alex": {"key": "alex", "name": "Alex", "tenant": "platform", "company": "Forward-deployed engineering",
              "title": "Forward-deployed engineer", "roles": ["fde"],
              "blurb": "Onboards clients: config health, go-live checklist, evals, building blocks."},
-    "admin": {"key": "admin", "name": "the platform admin", "tenant": "platform", "company": "Platform team",
-              "title": "Platform admin", "blurb": "Every client side by side. Numbers only, no client data."},
+    "admin": {"key": "admin", "name": "Admin", "tenant": "platform", "company": "Platform team",
+              "title": "Platform admin", "blurb": "Every company side by side. Numbers only, never their data."},
 }
 
 FAKE_CONTACTS = [
@@ -234,7 +234,7 @@ def demo_run(request: Request, ap_session: str | None = Cookie(default=None)):
     company, contact = random.choice(FAKE_CONTACTS)
     email = f"{contact.split()[0].lower()}.{random.randint(100, 999)}@{company.split()[0].lower()}.example"
     kind = "Dealer application" if p.tenant_id == "northwind-hvac" else "Supplier onboarding form"
-    body = f"{kind}\nCompany: {company}\nContact: {contact}\nEmail: {email}\nSubmitted through the public demo."
+    body = f"{kind}\nCompany: {company}\nContact: {contact}\nEmail: {email}\nSubmitted through switchyard."
     with tenant_tx(p.tenant_id) as conn:
         acl = conn.execute("SELECT config->'roles'->'read_document' AS r FROM platform.tenants").fetchone()["r"]
         conn.execute("INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s)",

@@ -15,12 +15,16 @@ app = FastAPI(title="Agent platform", version="0.1.0")
 
 
 def _mount_pages() -> None:
+    from pathlib import Path
+
     from fastapi.exception_handlers import http_exception_handler
+    from fastapi.staticfiles import StaticFiles
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     from .web import router, templates
 
     app.include_router(router)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.exception_handler(StarletteHTTPException)
     async def page_errors(request, exc):

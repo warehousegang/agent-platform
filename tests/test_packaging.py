@@ -26,5 +26,7 @@ def test_wheel_contains_every_subpackage_and_template(tmp_path):
     names = set(zipfile.ZipFile(next(tmp_path.glob("*.whl"))).namelist())
     for pkg in [p for p in (ROOT / "agentplatform").rglob("__init__.py")]:
         assert str(pkg.relative_to(ROOT)) in names, f"{pkg} missing from the wheel"
+    for font in (ROOT / "agentplatform" / "static" / "fonts").glob("*.woff2"):
+        assert str(font.relative_to(ROOT)) in names, f"{font.name} missing from the wheel"
     for tpl in (ROOT / "agentplatform" / "templates").glob("*.html"):
         assert str(tpl.relative_to(ROOT)) in names, f"{tpl.name} missing from the wheel"

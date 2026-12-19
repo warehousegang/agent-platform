@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}My clients · Agent platform{% endblock %}
+{% block title %}My clients · switchyard{% endblock %}
 {% block body %}
 <h1>My clients</h1>
 <p class="sub">Clients you're onboarding. You see configuration and health here; client data stays behind each
   client's own sign-in. <a href="/fde/catalog">Building blocks →</a></p>
 <table>
-  <tr><th>Client</th><th>Go-live checklist</th><th>Latest evals</th><th>Time to first value</th><th>Runs</th><th></th></tr>
+  <tr><th>Client</th><th>Go-live checklist</th><th>Latest evals</th><th>Time to first value</th><th class="n">Runs</th><th></th></tr>
   {% for c in clients %}
   <tr>
     <td>{{ c.name }}<br><span class="sub">{{ c.tenant }}</span><br>

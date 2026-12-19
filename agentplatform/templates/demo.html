@@ -1,21 +1,47 @@
 {% extends "base.html" %}
-{% block title %}Agent platform · live demo{% endblock %}
+{% block title %}switchyard · governed agents for many companies{% endblock %}
 {% block body %}
-<h1>A governed agent platform, running two (fictional) client companies</h1>
-<p class="sub">One control plane, isolated tenants, every tool call decided by policy outside the model,
-  an append-only audit trail and a per-client value scoreboard. Pick a seat:</p>
-<div class="cards">
-  {% for p in personas %}
-  <form method="post" action="/demo/login" class="card" style="max-width:none">
-    <input type="hidden" name="persona" value="{{ p.key }}">
-    <div class="k">{{ p.company }}</div>
-    <div style="font-weight:600; margin:4px 0">{{ p.title }}</div>
-    <div class="sub" style="margin:0 0 6px">{{ p.blurb }}</div>
-    <button type="submit">Enter as {{ p.name }}</button>
-  </form>
-  {% endfor %}
+<div class="window">
+  <div class="window-bar">
+    <span class="dot" style="background:var(--mag)"></span><span class="dot" style="background:var(--vio)"></span><span class="dot" style="background:var(--cyan)"></span>
+    <span style="margin-left:10px">switchyard: ~</span><span class="status">ONLINE</span>
+  </div>
+  <div class="window-body">
+    <p class="prompt">whoami</p>
+    <h1 style="font-size:56px; font-weight:800; margin:4px 0 6px; line-height:1.05">
+      <span style="background:linear-gradient(90deg,var(--mag),var(--vio),var(--cyan)); -webkit-background-clip:text; background-clip:text; color:transparent">switchyard</span></h1>
+    <p class="eyebrow" style="margin:0 0 22px">multi-tenant agent platform · built by thomas howard</p>
+    <p style="font-size:17px; max-width:760px; margin:0 0 30px; color:var(--ink)">One governed platform for running AI agents
+      inside many companies at once. Each company is isolated in the database, every tool call is decided by policy
+      outside the model, and every action lands in an append-only audit trail.</p>
+
+    <p class="prompt">ls ~/seats</p>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); margin-top:10px">
+      {% set colors = {"dana": "var(--mag)", "priya": "var(--vio)", "alex": "var(--cyan)", "admin": "var(--gold)"} %}
+      {% for p in personas %}
+      <form method="post" action="/demo/login" class="card" style="max-width:none; border-top:3px solid {{ colors[p.key] }}; display:flex; flex-direction:column">
+        <input type="hidden" name="persona" value="{{ p.key }}">
+        <div class="k">{{ p.company }}</div>
+        <div style="font:700 15px var(--mono); margin:6px 0 4px; color:{{ colors[p.key] }}">{{ p.title }}</div>
+        <div style="color:var(--muted); font-size:13px; flex:1">{{ p.blurb }}</div>
+        <div><button type="submit">Enter as {{ p.name }} →</button></div>
+      </form>
+      {% endfor %}
+    </div>
+
+    <p class="prompt" style="margin-top:8px">cat guarantees.txt</p>
+    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); margin:10px 0 0">
+      <div class="card"><div style="font:700 13px var(--mono); color:var(--mag)">isolation in the database</div>
+        <div style="color:var(--muted); font-size:13px">Row-level security on every table. Another company's data doesn't exist from inside a run.</div></div>
+      <div class="card"><div style="font:700 13px var(--mono); color:var(--vio)">policy outside the model</div>
+        <div style="color:var(--muted); font-size:13px">The model proposes; code decides. A prompt injection can't widen what a call may do.</div></div>
+      <div class="card"><div style="font:700 13px var(--mono); color:var(--cyan)">append-only audit</div>
+        <div style="color:var(--muted); font-size:13px">Who asked, which agent acted, which tool ran, what changed. Not editable, even by the owner.</div></div>
+      <div class="card"><div style="font:700 13px var(--mono); color:var(--gold)">evals gate every release</div>
+        <div style="color:var(--muted); font-size:13px">pass^k per company, leak tests with canaries. A change that breaks one company can't merge.</div></div>
+    </div>
+  </div>
 </div>
-<p class="note">Read-only demo: the companies are fictional, the agent runs on a deterministic offline model
-  (no AI spend), and runs are capped per visitor. Source and design notes:
-  <a href="https://github.com/warehousegang/agent-platform">github.com/warehousegang/agent-platform</a>.</p>
+<p class="note">The three companies are fictional. Agent runs here use a deterministic offline model (no AI spend) and are
+  capped per visitor. <a href="https://github.com/warehousegang/agent-platform">Source and design notes ↗</a></p>
 {% endblock %}

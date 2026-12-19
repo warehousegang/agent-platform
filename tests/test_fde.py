@@ -144,3 +144,24 @@ def test_catalog_shows_reuse_across_clients():
     sync_tenants(load_tenant_dir(ROOT / "tenants"))
     page = fde_client().get("/fde/catalog").text
     assert "crm_upsert_contact" in page and "northwind-hvac" in page and "lakeshore-logistics" in page
+
+
+def test_upgrade_backfills_created_date_so_time_to_first_value_is_never_negative(make_tenant, add_doc):
+    """A client with runs from before created_at existed must not show a negative time."""
+    from agentplatform.db import apply_schema
+
+    cfg = make_tenant()
+    add_doc(cfg.id, "App", "Dealer application\nContact: Jo Park\nEmail: jo@a.example")
+    run_agent(Principal("dana", cfg.id, frozenset({"ops_manager"})), "document_intake", "dealer application",
+              OfflineIntakeModel())
+    with control_plane_tx() as conn:  # simulate the column being added after the runs happened
+        conn.execute("UPDATE platform.tenants SET created_at = now() + interval '1 hour' WHERE id = %s", (cfg.id,))
+    apply_schema()
+    with control_plane_tx() as conn:
+        status = client_status(conn, cfg)
+    assert status["time_to_first_value_s"] is not None and status["time_to_first_value_s"] >= 0
+
+
+def test_eval_suite_refuses_to_run_with_no_scenarios(make_tenant, tmp_path):
+    with pytest.raises(FileNotFoundError, match="no shared eval scenarios"):
+        run_suite([make_tenant()], k=1, evals_dir=tmp_path)

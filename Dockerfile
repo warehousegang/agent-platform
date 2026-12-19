@@ -5,6 +5,7 @@ COPY pyproject.toml README.md ./
 COPY agentplatform ./agentplatform
 COPY db ./db
 COPY tenants ./tenants
+COPY evals ./evals
 RUN pip install --no-cache-dir . && useradd --create-home app
 USER app
 CMD ["python", "-m", "agentplatform.serve"]

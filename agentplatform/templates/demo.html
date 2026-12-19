@@ -16,7 +16,7 @@
       outside the model, and every action lands in an append-only audit trail.</p>
 
     <p class="prompt">ls ~/seats</p>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); margin-top:10px">
+    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); margin-top:10px">
       {% set colors = {"dana": "var(--mag)", "priya": "var(--vio)", "alex": "var(--cyan)", "admin": "var(--gold)"} %}
       {% for p in personas %}
       <form method="post" action="/demo/login" class="card" style="max-width:none; border-top:3px solid {{ colors[p.key] }}; display:flex; flex-direction:column">
@@ -30,7 +30,7 @@
     </div>
 
     <p class="prompt" style="margin-top:8px">cat guarantees.txt</p>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); margin:10px 0 0">
+    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); margin:10px 0 0">
       <div class="card"><div style="font:700 13px var(--mono); color:var(--mag)">isolation in the database</div>
         <div style="color:var(--muted); font-size:13px">Row-level security on every table. Another company's data doesn't exist from inside a run.</div></div>
       <div class="card"><div style="font:700 13px var(--mono); color:var(--vio)">policy outside the model</div>

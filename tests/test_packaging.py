@@ -30,3 +30,12 @@ def test_wheel_contains_every_subpackage_and_template(tmp_path):
         assert str(font.relative_to(ROOT)) in names, f"{font.name} missing from the wheel"
     for tpl in (ROOT / "agentplatform" / "templates").glob("*.html"):
         assert str(tpl.relative_to(ROOT)) in names, f"{tpl.name} missing from the wheel"
+
+
+def test_docker_image_ships_every_runtime_folder():
+    """db/, tenants/ and evals/ are read at runtime; the image must copy them and not ignore them."""
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    ignored = {line.strip().rstrip("/") for line in (ROOT / ".dockerignore").read_text().splitlines()}
+    for folder in ("db", "tenants", "evals", "agentplatform"):
+        assert f"COPY {folder} ./{folder}" in dockerfile, f"Dockerfile doesn't copy {folder}/"
+        assert folder not in ignored, f".dockerignore excludes {folder}/"

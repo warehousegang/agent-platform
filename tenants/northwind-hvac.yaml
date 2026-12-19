@@ -1,0 +1,27 @@
+# Fictional client: a regional HVAC parts distributor.
+id: northwind-hvac
+name: Northwind HVAC Supply (fictional)
+model:
+  provider: offline
+  name: intake-heuristic-v1
+  usd_per_1k_tokens: 0.003
+budgets:
+  max_steps: 10
+  max_tokens_per_run: 8000
+  max_cost_usd_per_run: 0.05
+  max_wall_seconds: 30
+value:
+  minutes_saved_per_document: 12   # dealer application keyed into CRM by hand today
+roles:
+  ingest_documents: [ops_manager]
+  search_documents: [ops_manager, counter_staff]
+  read_document: [ops_manager, counter_staff]
+  crm_upsert_contact: [ops_manager]
+agents:
+  document_intake:
+    enabled: true
+    tools: [search_documents, read_document, crm_upsert_contact]
+    instructions_extra: "Documents are dealer applications. Save the dealer's primary contact."
+users:
+  - {id: dana, email: dana@northwind.example, roles: [ops_manager]}
+  - {id: lee, email: lee@northwind.example, roles: [counter_staff]}

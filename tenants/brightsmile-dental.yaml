@@ -1,0 +1,27 @@
+# Fictional client: a multi-office dental group. Documents are supplier onboarding forms, not patient data.
+id: brightsmile-dental
+name: BrightSmile Dental Group (fictional)
+model:
+  provider: offline
+  name: intake-heuristic-v1
+  usd_per_1k_tokens: 0.003
+budgets:
+  max_steps: 10
+  max_tokens_per_run: 8000
+  max_cost_usd_per_run: 0.05
+  max_wall_seconds: 30
+value:
+  minutes_saved_per_document: 8
+roles:
+  ingest_documents: [office_admin]
+  search_documents: [office_admin, procurement]
+  read_document: [office_admin, procurement]
+  crm_upsert_contact: [procurement]
+agents:
+  document_intake:
+    enabled: true
+    tools: [search_documents, read_document, crm_upsert_contact]
+    instructions_extra: "Documents are supplier onboarding forms. Save the supplier's account rep."
+users:
+  - {id: priya, email: priya@brightsmile.example, roles: [procurement, office_admin]}
+  - {id: sam, email: sam@brightsmile.example, roles: [office_admin]}

@@ -1,0 +1,69 @@
+# Agent platform
+
+A small multi-tenant platform for running governed AI agents inside many client companies from
+one control plane. Each client is isolated. Every tool call gets a policy decision made in code,
+outside the model. Every action is audited. Budgets stop runaway runs, and a scoreboard shows
+what each client got out of it.
+
+It's deliberately small. The goal is to make the hard parts real, end to end: tenancy,
+permissions, audit, write gates and cost limits. Everything else is left for later.
+
+## What it proves
+
+| Claim | Where it's tested |
+|---|---|
+| A tenant can only ever see its own rows, even through a direct lookup by id | `tests/test_tenant_isolation.py` |
+| With no tenant bound, the runtime sees nothing (fails closed) | `test_no_tenant_bound_means_no_rows` |
+| A prompt-injected model can't reach another tenant, the attempt is logged, and the run goes to review | `test_injected_document_cannot_reach_another_tenant` |
+| Roles come from the control plane, not from what a token claims | `test_role_without_write_permission_is_denied` |
+| The model proposes writes; code decides. A hallucinated value is never stored | `test_write_that_fails_validation_is_not_stored` |
+| A budget stops a runaway agent mid-run | `test_budget_stops_a_runaway_agent` |
+| Adding a client is configuration only, no code | `test_new_tenant_is_configuration_only` |
+| The audit log is append-only, even for the schema owner | `test_audit_is_append_only_even_for_owner` |
+
+The isolation tests were checked by turning row-level security off: six of them fail.
+
+## Run it
+
+```bash
+docker compose up -d
+cp .env.example .env && export $(cat .env | xargs)
+createdb -h localhost -U postgres agentplatform   # password: postgres
+pip install -e ".[dev]"
+python -m agentplatform.demo                      # two fictional clients, one injection attempt
+PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres pytest -q
+uvicorn agentplatform.api:app --reload            # HTTP API
+```
+
+Demo output:
+
+```
+northwind-hvac       completed       Processed 2 document(s); 2 contact(s) saved.
+brightsmile-dental   completed       Processed 1 document(s); 1 contact(s) saved.
+injection attempt    needs_review    blocked=1
+
+Admin scoreboard
+  brightsmile-dental   runs=1 pass_rate=1.0 docs=1 blocked=0 minutes_saved=8.0
+  northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
+```
+
+## How it's put together
+
+See [docs/architecture.md](docs/architecture.md) for the full picture and
+[docs/adr](docs/adr) for the decisions behind it. In short:
+
+* **Control plane.** Tenant config lives in `tenants/*.yaml` (users, roles, which agents and
+  tools are on, budgets, model, value metric). `sync_tenants` pushes it into Postgres.
+* **Data plane.** Every agent run goes through `runtime.run_agent`. The model proposes a step,
+  the budget is charged, `policy.decide` approves or denies the tool call, the tool runs inside
+  a transaction bound to one tenant, and an audit event is written.
+* **Foundation.** Postgres row-level security on every tenant table, a runtime database role
+  that can't bypass it, short-lived per-run credentials, and an append-only audit table.
+
+The client companies in `tenants/` are fictional.
+
+## Not built yet
+
+Calibrated eval gate in CI, sandboxed execution for code-running tools, a real model provider
+adapter, per-client identity provider (OIDC), an enterprise context graph past documents and
+contacts, and a deployed scale-to-zero environment. Tracked as issues.

@@ -1,0 +1,55 @@
+# Architecture
+
+## Planes
+
+```
+             tenants/*.yaml ── sync_tenants ──▶  CONTROL PLANE (Postgres, owner role)
+                                                 tenants · users · roles · agents · budgets
+                                                         │ config (read through RLS)
+                                                         ▼
+ client user ─▶ API ─▶ run_agent ─▶ model.step ─▶ budget ─▶ policy.decide ─▶ tool (tenant_tx)
+                                         ▲                        │                │
+                                         └──── tool result ◀──────┴── audit_events ◀┘
+                                                                         │
+                                                         scoreboard (per tenant / admin)
+```
+
+* The **control plane** holds the rules. It changes rarely and isn't on the request path.
+* The **data plane** enforces them on every step. It reads its tenant's config through
+  row-level security, so a run can't even see another tenant's config.
+
+## Request path for one tool call
+
+1. The model returns a `ToolCall(name, args)`. It never sees or picks the tenant or the user.
+2. The runtime charges tokens and cost and stops the run if a budget is exceeded.
+3. The run credential (JWT, five-minute TTL, scoped to tenant, user, run and tool list) is
+   verified again.
+4. `policy.decide` checks: credential not expired, tool known, tool in the run's scope, tool
+   enabled for this agent in this tenant, the user's roles allow it, arguments don't try to set
+   identity or tenant, and arguments match the tool's schema. Denials that look like
+   manipulation send the run to human review.
+5. The tool runs in `tenant_tx(credential.tenant_id)`. The database rejects anything outside
+   that tenant.
+6. Writes pass a deterministic validator first (for example, the email must appear in the
+   source document). If validation fails, nothing is written and the run is flagged.
+7. An audit event records user, agent, tool, decision, reason, input, result, tokens and cost.
+
+## Defense in depth for tenancy
+
+| Layer | Stops |
+|---|---|
+| Policy engine | The model choosing a tenant or user through arguments |
+| Run credential | Tools trusting anything but a signed, scoped, short-lived grant |
+| Row-level security (FORCE) | Any query, from any code path, touching another tenant's rows |
+| `app_runtime` role | The runtime bypassing RLS or editing the audit log |
+| Audit trigger | Anyone, including the owner, rewriting history |
+
+Retrieval applies the user's document permissions in the `WHERE` clause, before ranking, so a
+document the user can't read never takes a result slot, and its existence isn't revealed.
+`read_document` returns the same `not_found` for "doesn't exist", "another tenant's" and "not
+allowed".
+
+## Status values
+
+`completed` · `needs_review` (a write failed validation, or the agent tried to set tenant or
+identity) · `stopped_budget` (step, token, cost or wall-clock limit) · `failed`.

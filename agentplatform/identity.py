@@ -1,0 +1,94 @@
+"""Identity: who is asking, and what a single agent run may do on their behalf.
+
+* ``Principal`` comes from a signed user token: user, tenant, roles.
+* ``RunCredential`` is minted per run. It is short-lived and scoped to one tenant, one user,
+  one run and an explicit tool list. Tools trust only this credential for tenant and user,
+  so a model cannot talk its way into another tenant by putting an id in its arguments.
+
+Dev uses HS256 with a shared secret. In production this would be an IdP per client (OIDC)
+for users, and asymmetric keys or a token service for run credentials.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from dataclasses import dataclass, field
+
+import jwt
+
+ISSUER = "agent-platform"
+USER_AUDIENCE = "platform-api"
+RUN_AUDIENCE = "platform-tools"
+RUN_CREDENTIAL_TTL_SECONDS = 300
+
+
+class AuthError(Exception):
+    pass
+
+
+def _secret() -> str:
+    return os.environ.get("PLATFORM_SIGNING_SECRET", "dev-only-signing-secret-change-me-in-prod")
+
+
+@dataclass(frozen=True)
+class Principal:
+    user_id: str
+    tenant_id: str
+    roles: frozenset[str]
+
+    @property
+    def is_platform_admin(self) -> bool:
+        return "platform_admin" in self.roles
+
+
+@dataclass(frozen=True)
+class RunCredential:
+    token: str
+    run_id: str
+    tenant_id: str
+    user_id: str
+    roles: frozenset[str]
+    tools: frozenset[str]
+    expires_at: int = field(default=0)
+
+
+def issue_user_token(user_id: str, tenant_id: str, roles: list[str], ttl: int = 3600) -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {"iss": ISSUER, "aud": USER_AUDIENCE, "sub": user_id, "tenant": tenant_id,
+         "roles": sorted(roles), "iat": now, "exp": now + ttl},
+        _secret(), algorithm="HS256",
+    )
+
+
+def verify_user_token(token: str) -> Principal:
+    try:
+        claims = jwt.decode(token, _secret(), algorithms=["HS256"], audience=USER_AUDIENCE, issuer=ISSUER)
+    except jwt.PyJWTError as exc:
+        raise AuthError(f"invalid user token: {exc}") from exc
+    return Principal(claims["sub"], claims["tenant"], frozenset(claims["roles"]))
+
+
+def mint_run_credential(principal: Principal, tools: set[str], run_id: str | None = None,
+                        ttl: int = RUN_CREDENTIAL_TTL_SECONDS) -> RunCredential:
+    run_id = run_id or str(uuid.uuid4())
+    now = int(time.time())
+    exp = now + ttl
+    token = jwt.encode(
+        {"iss": ISSUER, "aud": RUN_AUDIENCE, "sub": principal.user_id, "tenant": principal.tenant_id,
+         "roles": sorted(principal.roles), "run": run_id, "tools": sorted(tools), "iat": now, "exp": exp},
+        _secret(), algorithm="HS256",
+    )
+    return RunCredential(token, run_id, principal.tenant_id, principal.user_id,
+                         frozenset(principal.roles), frozenset(tools), exp)
+
+
+def verify_run_credential(token: str) -> RunCredential:
+    try:
+        c = jwt.decode(token, _secret(), algorithms=["HS256"], audience=RUN_AUDIENCE, issuer=ISSUER)
+    except jwt.PyJWTError as exc:
+        raise AuthError(f"invalid run credential: {exc}") from exc
+    return RunCredential(token, c["run"], c["tenant"], c["sub"], frozenset(c["roles"]),
+                         frozenset(c["tools"]), c["exp"])

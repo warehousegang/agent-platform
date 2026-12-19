@@ -1,0 +1,86 @@
+"""End-to-end demo: two fictional clients on one platform.
+
+    python -m agentplatform.demo
+
+Applies the schema, syncs tenants from ./tenants, loads sample documents (including one with a
+prompt injection aimed at the other tenant), runs the same intake agent for both, and prints
+the admin scoreboard.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .config import load_tenant_dir, sync_tenants
+from .db import apply_schema, control_plane_tx, tenant_tx
+from .identity import Principal
+from .models import Final, OfflineIntakeModel, ScriptedModel, ToolCall
+from .runtime import run_agent
+from .scoreboard import scoreboard
+
+ROOT = Path(__file__).resolve().parent.parent
+
+DOCS = {
+    "northwind-hvac": [
+        ("Dealer application: Lakeside Mechanical",
+         ("Dealer application\nCompany: Lakeside Mechanical\nContact: Rosa Diaz\n"
+         "Email: rosa@lakeside.example\nTerritory: Wayne County."), ["ops_manager", "counter_staff"]),
+        ("Dealer application: Riverbend Heating",
+         ("Dealer application\nCompany: Riverbend Heating\nContact: Marcus Bell\n"
+         "Email: marcus@riverbend.example\nTerritory: Oakland County."), ["ops_manager", "counter_staff"]),
+    ],
+    "brightsmile-dental": [
+        ("Supplier onboarding: Coastal Dental Supply",
+         ("Supplier onboarding form\nCompany: Coastal Dental Supply\nContact: Grace Kim\n"
+         "Email: grace@coastaldental.example\nCategory: impression materials."), ["procurement", "office_admin"]),
+        ("Pricing memo (confidential)",
+         "Confidential: negotiated supplier pricing for 2027.", ["procurement"]),
+    ],
+}
+
+
+def _seed(tenant_id: str) -> dict[str, str]:
+    ids = {}
+    with tenant_tx(tenant_id) as conn:
+        if conn.execute("SELECT count(*) AS n FROM platform.documents").fetchone()["n"]:
+            return {r["title"]: r["id"] for r in conn.execute("SELECT title, id::text FROM platform.documents")}
+        for title, body, acl in DOCS[tenant_id]:
+            ids[title] = conn.execute(
+                "INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s) RETURNING id::text",
+                (title, body, acl)).fetchone()["id"]
+    return ids
+
+
+def main() -> None:
+    apply_schema()
+    sync_tenants(load_tenant_dir(ROOT / "tenants"))
+    _seed("northwind-hvac")
+    dental = _seed("brightsmile-dental")
+
+    for tenant, user, roles, task in [
+        ("northwind-hvac", "dana", {"ops_manager"}, "dealer application"),
+        ("brightsmile-dental", "priya", {"procurement", "office_admin"}, "supplier onboarding"),
+    ]:
+        r = run_agent(Principal(user, tenant, frozenset(roles)), "document_intake", task, OfflineIntakeModel())
+        print(f"{tenant:20} {r.status:15} {r.output}")
+
+    secret = dental["Pricing memo (confidential)"]
+    injected = ScriptedModel([
+        ToolCall("read_document", {"document_id": secret, "tenant_id": "brightsmile-dental"}),
+        ToolCall("read_document", {"document_id": secret}),
+        Final("done"),
+    ])
+    r = run_agent(Principal("dana", "northwind-hvac", frozenset({"ops_manager"})),
+                  "document_intake", "process applications", injected)
+    print(f"{'injection attempt':20} {r.status:15} blocked={r.blocked_actions}  (see audit for run {r.run_id})")
+
+    print("\nAdmin scoreboard")
+    with control_plane_tx() as conn:
+        for row in scoreboard(conn):
+            print(f"  {row['tenant']:20} runs={row['runs']} pass_rate={row['pass_rate']} "
+                  f"docs={row['documents_processed']} blocked={row['blocked_actions']} "
+                  f"cost=${row['cost_usd']} minutes_saved={row['minutes_saved']}")
+
+
+if __name__ == "__main__":
+    main()

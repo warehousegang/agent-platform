@@ -1,0 +1,85 @@
+"""HTTP API for the data plane, plus the platform-admin scoreboard."""
+
+from __future__ import annotations
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from .db import control_plane_tx, tenant_tx
+from .identity import AuthError, Principal, verify_user_token
+from .models import OfflineIntakeModel
+from .runtime import AgentNotAllowed, load_tenant_config, run_agent
+from .scoreboard import scoreboard
+
+app = FastAPI(title="Agent platform", version="0.1.0")
+
+
+def principal(authorization: str = Header(...)) -> Principal:
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(401, "bearer token required")
+    try:
+        return verify_user_token(token)
+    except AuthError as exc:
+        raise HTTPException(401, str(exc)) from exc
+
+
+def tenant_principal(p: Principal = Depends(principal)) -> Principal:
+    if p.is_platform_admin:
+        raise HTTPException(403, "platform admins do not act inside tenants")
+    return p
+
+
+class DocumentIn(BaseModel, extra="forbid"):
+    title: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=50_000)
+    acl_roles: list[str] = Field(min_length=1)
+
+
+class RunIn(BaseModel, extra="forbid"):
+    agent: str
+    task: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/v1/documents", status_code=201)
+def add_document(doc: DocumentIn, p: Principal = Depends(tenant_principal)) -> dict:
+    cfg = load_tenant_config(p.tenant_id)
+    if not p.roles & set(cfg.roles.get("ingest_documents", [])):
+        raise HTTPException(403, "role may not ingest documents")
+    with tenant_tx(p.tenant_id) as conn:
+        row = conn.execute(
+            "INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s) RETURNING id::text",
+            (doc.title, doc.body, doc.acl_roles)).fetchone()
+    return {"id": row["id"]}
+
+
+@app.post("/v1/runs")
+def create_run(body: RunIn, p: Principal = Depends(tenant_principal)) -> dict:
+    try:
+        result = run_agent(p, body.agent, body.task, OfflineIntakeModel())
+    except AgentNotAllowed as exc:
+        raise HTTPException(403, str(exc)) from exc
+    return result.__dict__
+
+
+@app.get("/v1/runs/{run_id}/audit")
+def run_audit(run_id: str, p: Principal = Depends(tenant_principal)) -> list[dict]:
+    with tenant_tx(p.tenant_id) as conn:
+        return conn.execute(
+            """SELECT id, event_type, tool, decision, reason, input, result, tokens,
+                      cost_usd::float, created_at FROM platform.audit_events
+                WHERE run_id = %s::uuid ORDER BY id""", (run_id,)).fetchall()
+
+
+@app.get("/v1/scoreboard")
+def tenant_scoreboard(p: Principal = Depends(tenant_principal)) -> list[dict]:
+    with tenant_tx(p.tenant_id) as conn:
+        return scoreboard(conn)
+
+
+@app.get("/v1/admin/scoreboard")
+def admin_scoreboard(p: Principal = Depends(principal)) -> list[dict]:
+    if not p.is_platform_admin:
+        raise HTTPException(403, "platform admin only")
+    with control_plane_tx() as conn:
+        return scoreboard(conn)

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Agent platform · live demo{% endblock %}
+{% block body %}
+<h1>A governed agent platform, running two (fictional) client companies</h1>
+<p class="sub">One control plane, isolated tenants, every tool call decided by policy outside the model,
+  an append-only audit trail and a per-client value scoreboard. Pick a seat:</p>
+<div class="cards">
+  {% for p in personas %}
+  <form method="post" action="/demo/login" class="card" style="max-width:none">
+    <input type="hidden" name="persona" value="{{ p.key }}">
+    <div class="k">{{ p.company }}</div>
+    <div style="font-weight:600; margin:4px 0">{{ p.title }}</div>
+    <div class="sub" style="margin:0 0 6px">{{ p.blurb }}</div>
+    <button type="submit">Enter as {{ p.name }}</button>
+  </form>
+  {% endfor %}
+</div>
+<p class="note">Read-only demo: the companies are fictional, the agent runs on a deterministic offline model
+  (no AI spend), and runs are capped per visitor. Source and design notes:
+  <a href="https://github.com/warehousegang/agent-platform">github.com/warehousegang/agent-platform</a>.</p>
+{% endblock %}

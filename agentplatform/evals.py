@@ -39,8 +39,9 @@ from .db import tenant_tx
 from .identity import Principal
 from .models import AnthropicModel, Final, Model, OfflineIntakeModel, RunawayModel, ScriptedModel, ToolCall
 from .runtime import run_agent
+from .settings import project_root
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = project_root()
 
 
 class ScenarioDoc(BaseModel, extra="forbid"):

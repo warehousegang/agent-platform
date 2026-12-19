@@ -29,7 +29,9 @@ class AuthError(Exception):
 
 
 def _secret() -> str:
-    return os.environ.get("PLATFORM_SIGNING_SECRET", "dev-only-signing-secret-change-me-in-prod")
+    from .settings import DEV_SIGNING_SECRET
+
+    return os.environ.get("PLATFORM_SIGNING_SECRET") or DEV_SIGNING_SECRET
 
 
 @dataclass(frozen=True)

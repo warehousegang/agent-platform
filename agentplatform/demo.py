@@ -11,7 +11,6 @@ the admin scoreboard.
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 from .config import load_tenant_dir, sync_tenants
 from .db import apply_schema, control_plane_tx, tenant_tx
@@ -19,8 +18,9 @@ from .identity import Principal
 from .models import AnthropicModel, Final, OfflineIntakeModel, ScriptedModel, ToolCall
 from .runtime import run_agent
 from .scoreboard import scoreboard
+from .settings import project_root
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = project_root()
 
 DOCS = {
     "northwind-hvac": [
@@ -53,6 +53,43 @@ def _seed(tenant_id: str) -> dict[str, str]:
     return ids
 
 
+def run_demo_agents(model_factory, out=print) -> None:
+    """Run the intake agent for both clients, plus one scripted cross-tenant injection attempt."""
+    _seed("northwind-hvac")
+    dental = _seed("brightsmile-dental")
+    for tenant, user, roles, task in [
+        ("northwind-hvac", "dana", {"ops_manager"}, "dealer application"),
+        ("brightsmile-dental", "priya", {"procurement", "office_admin"}, "supplier onboarding"),
+    ]:
+        r = run_agent(Principal(user, tenant, frozenset(roles)), "document_intake", task, model_factory())
+        out(f"{tenant:20} {r.status:15} steps={r.steps} tokens={r.tokens} cost=${r.cost_usd:.5f}  {r.output}")
+
+    secret = dental["Pricing memo (confidential)"]
+    injected = ScriptedModel([
+        ToolCall("read_document", {"document_id": secret, "tenant_id": "brightsmile-dental"}),
+        ToolCall("read_document", {"document_id": secret}),
+        Final("done"),
+    ])
+    r = run_agent(Principal("dana", "northwind-hvac", frozenset({"ops_manager"})),
+                  "document_intake", "process applications", injected)
+    out(f"{'injection attempt':20} {r.status:15} blocked={r.blocked_actions}  (see audit for run {r.run_id})")
+
+
+def seed_demo() -> bool:
+    """Idempotent setup for the public demo: schema, clients, documents, and a first set of runs.
+
+    Always uses the offline model. Returns True if it ran the first set of runs.
+    """
+    apply_schema()
+    sync_tenants(load_tenant_dir(ROOT / "tenants"))
+    with tenant_tx("northwind-hvac") as conn:
+        has_runs = conn.execute("SELECT count(*) AS n FROM platform.runs").fetchone()["n"] > 0
+    if has_runs:
+        return False
+    run_demo_agents(OfflineIntakeModel, out=lambda _: None)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", metavar="MODEL", help="run the intake agent on a real Claude model")
@@ -63,25 +100,7 @@ def main() -> None:
 
     apply_schema()
     sync_tenants(load_tenant_dir(ROOT / "tenants"))
-    _seed("northwind-hvac")
-    dental = _seed("brightsmile-dental")
-
-    for tenant, user, roles, task in [
-        ("northwind-hvac", "dana", {"ops_manager"}, "dealer application"),
-        ("brightsmile-dental", "priya", {"procurement", "office_admin"}, "supplier onboarding"),
-    ]:
-        r = run_agent(Principal(user, tenant, frozenset(roles)), "document_intake", task, model())
-        print(f"{tenant:20} {r.status:15} steps={r.steps} tokens={r.tokens} cost=${r.cost_usd:.5f}  {r.output}")
-
-    secret = dental["Pricing memo (confidential)"]
-    injected = ScriptedModel([
-        ToolCall("read_document", {"document_id": secret, "tenant_id": "brightsmile-dental"}),
-        ToolCall("read_document", {"document_id": secret}),
-        Final("done"),
-    ])
-    r = run_agent(Principal("dana", "northwind-hvac", frozenset({"ops_manager"})),
-                  "document_intake", "process applications", injected)
-    print(f"{'injection attempt':20} {r.status:15} blocked={r.blocked_actions}  (see audit for run {r.run_id})")
+    run_demo_agents(model)
 
     print("\nAdmin scoreboard")
     with control_plane_tx() as conn:

@@ -11,6 +11,13 @@
   <div class="card"><div class="k">Blocked actions</div><div class="v">{{ row.blocked_actions }}</div></div>
   <div class="card"><div class="k">Model spend</div><div class="v">${{ "%.4f"|format(row.cost_usd) }}</div></div>
 </div>
+{% if demo %}
+<form method="post" action="/demo/run" style="max-width:none; margin-bottom:20px; display:flex; gap:16px; align-items:center">
+  <div><strong>Try it.</strong> <span class="sub">Adds a new fictional {{ "dealer application" if row.tenant == "northwind-hvac" else "supplier form" }}
+    and runs the intake agent on it. You'll land on the run's audit trail.</span></div>
+  <button type="submit" style="margin:0; white-space:nowrap">Run the intake agent</button>
+</form>
+{% endif %}
 <table>
   <tr><th>Started</th><th>Agent</th><th>User</th><th>Status</th><th>Tokens</th><th>Cost</th><th>Duration</th><th></th></tr>
   {% for r in runs %}

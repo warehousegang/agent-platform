@@ -14,7 +14,6 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
@@ -47,6 +46,8 @@ def control_plane_tx() -> Iterator[psycopg.Connection]:
 
 
 def apply_schema() -> None:
-    sql = (Path(__file__).resolve().parent.parent / "db" / "schema.sql").read_text()
+    from .settings import project_root
+
+    sql = (project_root() / "db" / "schema.sql").read_text()
     with psycopg.connect(_dsn(OWNER_DSN_ENV), autocommit=True) as conn:
         conn.execute(sql)

@@ -121,10 +121,19 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
             """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, started_at,
                       extract(epoch FROM ended_at - started_at)::float AS duration_s
                  FROM platform.runs ORDER BY started_at DESC LIMIT 20""").fetchall()
+        links = _graph_links(conn, p)
     if not rows:
         raise HTTPException(404, "unknown tenant")
-    return templates.TemplateResponse(request, "tenant.html",
-                                      {"who": _who(p), "row": rows[0], "runs": runs, "demo": demo_mode()})
+    return templates.TemplateResponse(request, "tenant.html", {"who": _who(p), "row": rows[0], "runs": runs,
+                                                               "links": links, "demo": demo_mode()})
+
+
+def _graph_links(conn, p: Principal) -> list[dict]:
+    """Context-graph links this user may see both ends of. Roles come from the control plane (ADR 0009)."""
+    from .graph import visible_links
+
+    user = conn.execute("SELECT roles FROM platform.users WHERE id = %s", (p.user_id,)).fetchone()
+    return visible_links(conn, user["roles"]) if user else []
 
 
 @router.get("/runs/{run_id}", response_class=HTMLResponse)

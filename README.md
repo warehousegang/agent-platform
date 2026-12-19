@@ -128,6 +128,17 @@ Admin scoreboard
   northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
 ```
 
+## Context graph
+
+Each client also gets a small graph of entities (company, contact, document) and how they
+connect. Entity types and who may see each one are declared in the client's YAML under
+`entity_types`. After every contact write, code (not the model) links the contact to its company
+and source document, validated like any write and idempotent on reruns. The `get_entity` tool
+(on the read-only `context_lookup` agent) filters the entity and its neighbors by the user's
+roles before returning anything, so a hidden entity leaves no id, name or count behind. The
+client's page shows the links the signed-in user may see. Proved by `tests/test_context_graph.py`
+and the `restricted-entity` eval. See [ADR 0009](docs/adr/0009-enterprise-context-graph.md).
+
 ## Public demo (Railway)
 
 `DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
@@ -167,6 +178,5 @@ The client companies in `tenants/` are fictional.
 ## Not built yet
 
 * **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
-* **Enterprise context graph** that goes past documents and contacts to a client's systems and how they connect.
 * **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
 * **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.

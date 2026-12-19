@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class ModelConfig(BaseModel):
@@ -58,6 +59,25 @@ class TeamConfig(BaseModel):
     fdes: list[str] = []  # forward-deployed engineers assigned to this client
 
 
+ENTITY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+
+
+class EntityTypeConfig(BaseModel, extra="forbid"):
+    """One kind of thing in this client's context graph (company, contact, site, ...)."""
+
+    description: str = ""
+    acl_roles: list[str] = Field(min_length=1)  # roles that may see entities of this type
+    attributes: list[str] = []  # attribute keys entities of this type may carry; others are dropped
+
+    @field_validator("attributes")
+    @classmethod
+    def attribute_names(cls, v: list[str]) -> list[str]:
+        bad = [a for a in v if not ENTITY_NAME_RE.match(a)]
+        if bad:
+            raise ValueError(f"attribute names must be lower_snake_case: {bad}")
+        return v
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
@@ -77,6 +97,25 @@ class TenantConfig(BaseModel):
     users: list[UserConfig] = []
     evals: EvalConfig = EvalConfig()
     team: TeamConfig = TeamConfig()
+    # context graph: entity type -> who may see it (see docs/adr/0009-enterprise-context-graph.md)
+    entity_types: dict[str, EntityTypeConfig] = {}
+
+    @field_validator("entity_types")
+    @classmethod
+    def entity_type_names(cls, v: dict[str, EntityTypeConfig]) -> dict[str, EntityTypeConfig]:
+        bad = [t for t in v if not ENTITY_NAME_RE.match(t)]
+        if bad:
+            raise ValueError(f"entity type names must be lower_snake_case: {bad}")
+        return v
+
+    @model_validator(mode="after")
+    def entity_roles_exist(self) -> TenantConfig:
+        known = {r for rs in self.roles.values() for r in rs} | {r for u in self.users for r in u.roles}
+        for name, et in self.entity_types.items():
+            unknown = sorted(set(et.acl_roles) - known)
+            if unknown:
+                raise ValueError(f"entity type '{name}' uses roles no tool or user has: {unknown}")
+        return self
 
     @field_validator("id")
     @classmethod

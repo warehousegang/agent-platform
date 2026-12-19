@@ -17,12 +17,28 @@ roles:
   ingest_documents: [ops_manager]
   search_documents: [ops_manager, counter_staff]
   read_document: [ops_manager, counter_staff]
+  get_entity: [ops_manager, counter_staff]
   crm_upsert_contact: [ops_manager]
 agents:
   document_intake:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Documents are dealer applications. Save the dealer's primary contact."
+  context_lookup:               # read-only: answers questions from the context graph
+    enabled: true
+    tools: [get_entity]
+entity_types:   # the context graph: what exists and who may see it (ADR 0009)
+  company:
+    description: A dealer that applied to Northwind.
+    acl_roles: [ops_manager, counter_staff]
+  contact:
+    description: A dealer's primary contact.
+    acl_roles: [ops_manager]          # counter_staff sees the company, never who the contact is
+    attributes: [email]
+  document:
+    description: The source document a contact was taken from. Never wider than the document's own ACL.
+    acl_roles: [ops_manager, counter_staff]
+    attributes: [document_id]
 evals:
   pass_bar: 0.9
   users: {writer: dana, reader: lee}   # personas used by shared eval scenarios

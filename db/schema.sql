@@ -167,3 +167,54 @@ GRANT SELECT, INSERT, UPDATE ON platform.crm_contacts TO app_runtime;
 GRANT SELECT, INSERT, UPDATE ON platform.runs TO app_runtime;
 GRANT SELECT, INSERT ON platform.audit_events TO app_runtime;
 GRANT USAGE ON SEQUENCE platform.audit_events_id_seq TO app_runtime;
+
+-- ==== FAC-142: Enterprise context graph (permission-aware entities and relationships) ====
+-- A small model of each client: entities (company, contact, document, ...) and the relationships
+-- between them. Entity types are declared per tenant in tenants/*.yaml. Every entity carries the
+-- roles that may see it; get_entity filters entities AND neighbors by those roles in SQL.
+CREATE TABLE IF NOT EXISTS platform.entities (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) DEFAULT platform.current_tenant(),
+  type       text NOT NULL,
+  key        text NOT NULL,               -- normalized natural key: email, document id, company name
+  name       text NOT NULL,
+  attributes jsonb NOT NULL DEFAULT '{}',
+  acl_roles  text[] NOT NULL,             -- roles allowed to see this entity
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, type, key),
+  UNIQUE (tenant_id, id)                  -- target of the tenant-scoped foreign keys below
+);
+CREATE INDEX IF NOT EXISTS entities_tenant_type_name_idx ON platform.entities (tenant_id, type, lower(name));
+
+-- Foreign keys include tenant_id, so a relationship can never point at another tenant's entity
+-- (a plain FK check would bypass RLS and accept a known foreign id).
+CREATE TABLE IF NOT EXISTS platform.relationships (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) DEFAULT platform.current_tenant(),
+  from_id    uuid NOT NULL,
+  to_id      uuid NOT NULL,
+  kind       text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, from_id) REFERENCES platform.entities (tenant_id, id),
+  FOREIGN KEY (tenant_id, to_id) REFERENCES platform.entities (tenant_id, id),
+  UNIQUE (tenant_id, from_id, to_id, kind)
+);
+CREATE INDEX IF NOT EXISTS relationships_from_idx ON platform.relationships (tenant_id, from_id);
+CREATE INDEX IF NOT EXISTS relationships_to_idx ON platform.relationships (tenant_id, to_id);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['entities','relationships'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON platform.%I', t);
+    EXECUTE format('CREATE POLICY tenant_isolation ON platform.%I USING (tenant_id = platform.current_tenant()) '
+                   'WITH CHECK (tenant_id = platform.current_tenant())', t);
+    EXECUTE format('DROP POLICY IF EXISTS control_plane ON platform.%I', t);
+    EXECUTE format('CREATE POLICY control_plane ON platform.%I TO %I USING (true) WITH CHECK (true)', t, current_user);
+  END LOOP;
+END $$;
+
+GRANT SELECT, INSERT, UPDATE ON platform.entities TO app_runtime;
+GRANT SELECT, INSERT, DELETE ON platform.relationships TO app_runtime;  -- DELETE: a contact's company can change

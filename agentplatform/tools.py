@@ -75,5 +75,5 @@ def parse_uuid(value: str) -> uuid.UUID | None:
     return _parse_uuid(value)
 
 
-# Connectors register themselves on import.
-from . import connectors  # noqa: E402,F401
+# Connectors register themselves on import; graph registers get_entity (ADR 0009).
+from . import connectors, graph  # noqa: E402,F401

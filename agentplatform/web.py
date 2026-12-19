@@ -344,19 +344,23 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
     p = _fde(ap_session)
     if isinstance(p, RedirectResponse):
         return p
+    from .promotion import effective_status, history, promoted
+
     with control_plane_tx() as conn:
         rows = conn.execute("SELECT config FROM platform.tenants "
                             "WHERE coalesce(config->>'kind', 'client') = 'client'").fetchall()
+        promos, reviews = promoted(conn), history(conn)
     configs = [TenantConfig.model_validate({**r["config"], "users": []}) for r in rows]
     tools = []
     for name, t in sorted(load_all().items()):
         used = sorted(c.id for c in configs if any(name in a.tools for a in c.agents.values() if a.enabled))
-        tools.append({"name": name, "description": t.description, "status": t.status, "owner": t.owner,
-                      "writes": t.writes, "used_by": used})
+        tools.append({"name": name, "description": t.description, "status": effective_status(name, t, promos),
+                      "owner": t.owner, "writes": t.writes, "used_by": used, "promotion": promos.get(name)})
     agents = {}
     for c in configs:
         for a, ac in c.agents.items():
             if ac.enabled:
                 agents.setdefault(a, []).append(c.id)
     return templates.TemplateResponse(request, "fde_catalog.html",
-                                      {"who": _who(p), "tools": tools, "agents": agents})
+                                      {"who": _who(p), "tools": tools, "agents": agents,
+                                       "reviews": reviews})

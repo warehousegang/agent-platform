@@ -5,6 +5,7 @@
     agentplatform client sync acme-corp         # check, then push config to the control plane
     agentplatform client eval acme-corp -k 3    # run the eval suite for one client
     agentplatform tool new erp_lookup --owner alex [--writes]
+    agentplatform tool promote erp_lookup --reviewer sam   # experimental -> stable, every check must pass
     agentplatform catalog                       # reusable building blocks and who uses them
 """
 
@@ -230,16 +231,56 @@ def tool_new(args) -> int:
     return 0
 
 
+def tool_promote(args) -> int:
+    from .db import apply_schema
+    from .promotion import promote
+    from .registry import load_all
+
+    if args.name not in load_all():
+        print(f"no tool named '{args.name}'", file=sys.stderr)
+        return 1
+    apply_schema()
+    ok, checks = promote(args.name, args.reviewer)
+    for c in checks:
+        print(f"  {'ok  ' if c.passed else 'FAIL'}  {c.label}: {c.detail}")
+    if ok:
+        _ok(f"{args.name} promoted to stable by {args.reviewer}; recorded in platform.tool_promotions")
+        return 0
+    print(f"\nNot promoted: fix the checks marked FAIL. {'This review was recorded.' if len(checks) > 1 else ''}",
+          file=sys.stderr)
+    return 1
+
+
+def _promotions() -> dict:
+    """Promotion records, when a control-plane database is configured; offline, the catalog shows code status."""
+    import os
+
+    if not os.environ.get("OWNER_DATABASE_URL"):
+        return {}
+    from .db import control_plane_tx
+    from .promotion import promoted
+
+    try:
+        with control_plane_tx() as conn:
+            return promoted(conn)
+    except Exception:  # noqa: BLE001  (no table yet, or database down: fall back to code status)
+        return {}
+
+
 def catalog(args) -> int:
     from .config import load_tenant_dir
+    from .promotion import effective_status
     from .registry import load_all
 
     clients = load_tenant_dir(project_root() / "tenants")
-    print(f"{'tool':24} {'status':13} {'owner':10} {'writes':7} used by")
+    promos = _promotions()
+    print(f"{'tool':24} {'status':13} {'owner':10} {'writes':7} {'promoted':22} used by")
     for name, t in sorted(load_all().items()):
         users = [c.id for c in clients if any(name in a.tools for a in c.agents.values() if a.enabled)]
-        print(f"{name:24} {t.status:13} {t.owner:10} {'yes' if t.writes else 'no':7} "
-              f"{len(users)}: {', '.join(users) or '-'}")
+        p = promos.get(name)
+        by = f"{p['reviewer']} {p['created_at']:%Y-%m-%d}" if p else "-"
+        print(f"{name:24} {effective_status(name, t, promos):13} {t.owner:10} {'yes' if t.writes else 'no':7} "
+              f"{by:22} {len(users)}: {', '.join(users) or '-'}")
     agents = sorted({a for c in clients for a in c.agents})
     for a in agents:
         users = [c.id for c in clients if a in c.agents and c.agents[a].enabled]
@@ -277,6 +318,10 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--description")
     t.add_argument("--writes", action="store_true", help="the tool changes data (adds a validator)")
     t.set_defaults(fn=tool_new)
+    t = tool.add_parser("promote", help="review a connector and move it from experimental to stable")
+    t.add_argument("name")
+    t.add_argument("--reviewer", required=True, help="your id; must not be the tool's owner")
+    t.set_defaults(fn=tool_promote)
 
     sub.add_parser("catalog", help="reusable building blocks and which clients use them").set_defaults(fn=catalog)
 

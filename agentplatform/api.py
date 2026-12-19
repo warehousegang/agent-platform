@@ -53,8 +53,8 @@ def tenant_principal(p: Principal = Depends(principal)) -> Principal:
 
     if demo_mode():
         raise HTTPException(403, "the public demo is read-only; use the demo pages")
-    if p.is_platform_admin:
-        raise HTTPException(403, "platform admins do not act inside tenants")
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not act inside tenants")
     return p
 
 

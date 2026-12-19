@@ -84,6 +84,15 @@ def seed_demo() -> bool:
     sync_tenants(load_tenant_dir(ROOT / "tenants"))
     with tenant_tx("northwind-hvac") as conn:
         has_runs = conn.execute("SELECT count(*) AS n FROM platform.runs").fetchone()["n"] > 0
+    with control_plane_tx() as conn:  # eval results are control-plane data; the runtime role can't read them
+        has_evals = conn.execute("SELECT count(*) AS n FROM platform.eval_runs").fetchone()["n"] > 0
+    if not has_evals:  # give the FDE console real eval results for the two live clients
+        from .evals import record_results, run_suite, summarize
+
+        live = [c for c in load_tenant_dir(ROOT / "tenants") if c.id in ("northwind-hvac", "brightsmile-dental")]
+        summary = summarize(run_suite(live, k=1), live)
+        summary["model"] = "offline"
+        record_results(summary, 1)
     if has_runs:
         return False
     run_demo_agents(OfflineIntakeModel, out=lambda _: None)

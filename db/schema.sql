@@ -34,6 +34,21 @@ CREATE TABLE IF NOT EXISTS platform.users (
   PRIMARY KEY (tenant_id, id)
 );
 
+ALTER TABLE platform.tenants ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+
+-- Eval suite results per client, written by the eval runner. Read by the FDE console.
+CREATE TABLE IF NOT EXISTS platform.eval_runs (
+  id          bigserial PRIMARY KEY,
+  tenant_id   text NOT NULL REFERENCES platform.tenants(id),
+  model       text NOT NULL,
+  k           integer NOT NULL,
+  scenarios   integer NOT NULL,
+  pass_k_rate numeric(5,3) NOT NULL,
+  pass_bar    numeric(5,3) NOT NULL,
+  leaks       integer NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
 -- ---------------------------------------------------------------- tenant data
 CREATE TABLE IF NOT EXISTS platform.documents (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -106,7 +121,7 @@ CREATE TRIGGER audit_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.a
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['tenants','users','documents','crm_contacts','runs','audit_events'] LOOP
+  FOREACH t IN ARRAY ARRAY['tenants','users','documents','crm_contacts','runs','audit_events','eval_runs'] LOOP
     EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON platform.%I', t);
@@ -125,13 +140,15 @@ CREATE POLICY tenant_isolation ON platform.runs
   USING (tenant_id = platform.current_tenant()) WITH CHECK (tenant_id = platform.current_tenant());
 CREATE POLICY tenant_isolation ON platform.audit_events
   USING (tenant_id = platform.current_tenant()) WITH CHECK (tenant_id = platform.current_tenant());
+CREATE POLICY tenant_isolation ON platform.eval_runs
+  USING (tenant_id = platform.current_tenant());
 
 -- The owner role (control plane) manages tenants and reads across tenants for the admin scoreboard.
 -- FORCE RLS applies to the owner too, so give it an explicit cross-tenant policy.
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['tenants','users','documents','crm_contacts','runs','audit_events'] LOOP
+  FOREACH t IN ARRAY ARRAY['tenants','users','documents','crm_contacts','runs','audit_events','eval_runs'] LOOP
     EXECUTE format('DROP POLICY IF EXISTS control_plane ON platform.%I', t);
     EXECUTE format('CREATE POLICY control_plane ON platform.%I TO %I USING (true) WITH CHECK (true)', t, current_user);
   END LOOP;

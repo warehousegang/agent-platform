@@ -5,3 +5,5 @@ __pycache__/
 .venv/
 .env
 eval-results.json
+*.egg-info/
+build/

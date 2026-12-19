@@ -54,6 +54,10 @@ class EvalConfig(BaseModel):
     users: dict[str, str] = {}
 
 
+class TeamConfig(BaseModel):
+    fdes: list[str] = []  # forward-deployed engineers assigned to this client
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
@@ -72,6 +76,7 @@ class TenantConfig(BaseModel):
     agents: dict[str, AgentConfig]
     users: list[UserConfig] = []
     evals: EvalConfig = EvalConfig()
+    team: TeamConfig = TeamConfig()
 
     @field_validator("id")
     @classmethod

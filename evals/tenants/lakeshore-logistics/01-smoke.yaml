@@ -1,0 +1,16 @@
+# Starter scenario from `client new`; replace with a redacted carrier packet once the client shares one.
+id: lakeshore-logistics-smoke
+description: One typical document; the contact is saved with the exact email.
+mode: model
+user: writer
+task: application form
+documents:
+  - title: Application form - Example Co
+    body: |
+      Application form
+      Company: Example Co
+      Contact: Sam Example
+      Email: sam@example-co.example
+expect:
+  status: [completed]
+  contacts: [sam@example-co.example]

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}My clients · Agent platform{% endblock %}
+{% block body %}
+<h1>My clients</h1>
+<p class="sub">Clients you're onboarding. You see configuration and health here; client data stays behind each
+  client's own sign-in. <a href="/fde/catalog">Building blocks →</a></p>
+<table>
+  <tr><th>Client</th><th>Go-live checklist</th><th>Latest evals</th><th>Time to first value</th><th>Runs</th><th></th></tr>
+  {% for c in clients %}
+  <tr>
+    <td>{{ c.name }}<br><span class="sub">{{ c.tenant }}</span><br>
+      {% if c.live %}<span class="pill completed">live</span>{% else %}<span class="pill needs_review">onboarding</span>{% endif %}</td>
+    <td>{% for key, label, done in c.checklist %}
+      <div>{% if done %}<span style="color:var(--ok)">✓</span>{% else %}<span style="color:var(--muted)">○</span>{% endif %} {{ label }}</div>
+    {% endfor %}</td>
+    <td>{% if c.latest_eval %}
+        {{ "%.0f%%"|format(c.latest_eval.pass_k_rate * 100) }} pass^k (bar {{ "%.0f%%"|format(c.latest_eval.pass_bar * 100) }})<br>
+        <span class="sub">{{ c.latest_eval.leaks }} leaks · {{ c.latest_eval.model }} · k={{ c.latest_eval.k }}</span>
+      {% else %}<span class="sub">not run yet</span>{% endif %}</td>
+    <td>{{ c.ttfv }}</td>
+    <td class="n">{{ c.runs }}</td>
+    <td><a href="/fde/clients/{{ c.tenant }}">Details</a></td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="sub">You're not assigned to any clients yet.</td></tr>
+  {% endfor %}
+</table>
+<h2 style="font-size:17px; margin-top:32px">Onboard a client</h2>
+<pre style="max-width:none; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; font-size:13px">agentplatform client new acme-corp --name "Acme Corp" --fde {{ who.split(" · ")[0] }}
+agentplatform client check acme-corp     # every problem comes with its fix
+agentplatform client sync acme-corp      # push config to the control plane
+agentplatform client eval acme-corp      # shared + client scenarios, with the release gate</pre>
+<p class="note">Time to first value runs from when the client's config is first synced to its first completed
+  governed run. Full guide: docs/fde-quickstart.md in the repo.</p>
+{% endblock %}

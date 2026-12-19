@@ -15,9 +15,19 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class ModelConfig(BaseModel):
-    provider: str = "offline"
+    provider: str = "offline"  # offline | anthropic
     name: str = "intake-heuristic-v1"
-    usd_per_1k_tokens: float = 0.003
+    # Prices per million tokens. Defaults are Claude Haiku 5.5 list prices (Dec 2026, prompts up to 100K tokens).
+    usd_per_mtok_input: float = 0.10
+    usd_per_mtok_output: float = 0.50
+    max_output_tokens: int = 1024
+
+    @field_validator("provider")
+    @classmethod
+    def known_provider(cls, v: str) -> str:
+        if v not in {"offline", "anthropic"}:
+            raise ValueError(f"unknown model provider '{v}'")
+        return v
 
 
 class Budgets(BaseModel):

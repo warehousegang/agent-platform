@@ -35,6 +35,21 @@ PGHOST=localhost PGUSER=postgres PGPASSWORD=postgres pytest -q
 uvicorn agentplatform.api:app --reload            # HTTP API
 ```
 
+### With a real model
+
+The runtime talks to models through one small interface. Set a tenant's `model:` to
+`provider: anthropic` and `name: claude-haiku-5-5` and that tenant runs on Claude, with no code
+change. To try it on the demo:
+
+```bash
+ant auth login                                    # sign in once; no API key to store
+python -m agentplatform.demo --live claude-haiku-5-5
+```
+
+The SDK picks up the `ant` sign-in automatically (or `ANTHROPIC_API_KEY` if set). Budgets
+charge real input and output token counts at the tenant's configured prices. Tests never call
+a real model: the adapter is tested against a recorded fake client.
+
 Demo output:
 
 ```
@@ -64,6 +79,5 @@ The client companies in `tenants/` are fictional.
 
 ## Not built yet
 
-Calibrated eval gate in CI, sandboxed execution for code-running tools, a real model provider
-adapter, per-client identity provider (OIDC), an enterprise context graph past documents and
+Calibrated eval gate in CI, sandboxed execution for code-running tools, per-client identity provider (OIDC), an enterprise context graph past documents and
 contacts, and a deployed scale-to-zero environment. Tracked as issues.

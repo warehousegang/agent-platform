@@ -2,9 +2,10 @@
 id: northwind-hvac
 name: Northwind HVAC Supply (fictional)
 model:
-  provider: offline
+  provider: offline              # set to anthropic and name: claude-haiku-5-5 for a real model
   name: intake-heuristic-v1
-  usd_per_1k_tokens: 0.003
+  usd_per_mtok_input: 0.10
+  usd_per_mtok_output: 0.50
 budgets:
   max_steps: 10
   max_tokens_per_run: 8000

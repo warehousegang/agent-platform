@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, verify_user_token
-from .models import OfflineIntakeModel
+from .models import build_model
 from .runtime import AgentNotAllowed, load_tenant_config, run_agent
 from .scoreboard import scoreboard
 
@@ -56,7 +56,8 @@ def add_document(doc: DocumentIn, p: Principal = Depends(tenant_principal)) -> d
 @app.post("/v1/runs")
 def create_run(body: RunIn, p: Principal = Depends(tenant_principal)) -> dict:
     try:
-        result = run_agent(p, body.agent, body.task, OfflineIntakeModel())
+        model = build_model(load_tenant_config(p.tenant_id).model)
+        result = run_agent(p, body.agent, body.task, model)
     except AgentNotAllowed as exc:
         raise HTTPException(403, str(exc)) from exc
     return result.__dict__

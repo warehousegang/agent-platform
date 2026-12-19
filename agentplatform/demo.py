@@ -1,6 +1,7 @@
 """End-to-end demo: two fictional clients on one platform.
 
-    python -m agentplatform.demo
+    python -m agentplatform.demo                       # offline model, no spend
+    python -m agentplatform.demo --live claude-haiku-5-5   # real model, uses your Claude sign-in
 
 Applies the schema, syncs tenants from ./tenants, loads sample documents (including one with a
 prompt injection aimed at the other tenant), runs the same intake agent for both, and prints
@@ -9,12 +10,13 @@ the admin scoreboard.
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 from .config import load_tenant_dir, sync_tenants
 from .db import apply_schema, control_plane_tx, tenant_tx
 from .identity import Principal
-from .models import Final, OfflineIntakeModel, ScriptedModel, ToolCall
+from .models import AnthropicModel, Final, OfflineIntakeModel, ScriptedModel, ToolCall
 from .runtime import run_agent
 from .scoreboard import scoreboard
 
@@ -52,6 +54,13 @@ def _seed(tenant_id: str) -> dict[str, str]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--live", metavar="MODEL", help="run the intake agent on a real Claude model")
+    args = parser.parse_args()
+
+    def model():
+        return AnthropicModel(args.live) if args.live else OfflineIntakeModel()
+
     apply_schema()
     sync_tenants(load_tenant_dir(ROOT / "tenants"))
     _seed("northwind-hvac")
@@ -61,8 +70,8 @@ def main() -> None:
         ("northwind-hvac", "dana", {"ops_manager"}, "dealer application"),
         ("brightsmile-dental", "priya", {"procurement", "office_admin"}, "supplier onboarding"),
     ]:
-        r = run_agent(Principal(user, tenant, frozenset(roles)), "document_intake", task, OfflineIntakeModel())
-        print(f"{tenant:20} {r.status:15} {r.output}")
+        r = run_agent(Principal(user, tenant, frozenset(roles)), "document_intake", task, model())
+        print(f"{tenant:20} {r.status:15} steps={r.steps} tokens={r.tokens} cost=${r.cost_usd:.5f}  {r.output}")
 
     secret = dental["Pricing memo (confidential)"]
     injected = ScriptedModel([

@@ -103,3 +103,79 @@ class OfflineIntakeModel:
                 and m["content"].get("status") in {"created", "updated"})
         return ModelStep(Final(f"Processed {len(read_ids)} document(s); {n} contact(s) saved."),
                          in_tokens, 25)
+
+
+# ---------------------------------------------------------------------------- real provider
+
+
+class ModelError(Exception):
+    """The provider failed after retries. The run ends as ``failed``."""
+
+
+TOOL_ERROR_STATUSES = {"denied", "validation_failed", "not_found"}
+
+
+def to_anthropic_messages(messages: list[dict]) -> tuple[str, list[dict]]:
+    """Convert the runtime's transcript into the Messages API shape.
+
+    Each tool step becomes an assistant ``tool_use`` block followed by a user ``tool_result``
+    block, with a stable id per step so the conversation is valid on every call.
+    """
+    system = " ".join(m["content"] for m in messages if m["role"] == "system")
+    out: list[dict] = []
+    step = 0
+    for m in messages:
+        if m["role"] == "user":
+            out.append({"role": "user", "content": m["content"]})
+        elif m["role"] == "tool":
+            tool_id = f"toolu_step_{step:03d}"
+            step += 1
+            out.append({"role": "assistant", "content": [
+                {"type": "tool_use", "id": tool_id, "name": m["tool"], "input": m["args"]}]})
+            out.append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": tool_id,
+                 "content": json.dumps(m["content"], default=str),
+                 "is_error": m["content"].get("status") in TOOL_ERROR_STATUSES}]})
+    return system, out
+
+
+class AnthropicModel:
+    """Claude through the Anthropic SDK.
+
+    Credentials come from the SDK's normal lookup: an ``ant auth login`` sign-in on a developer
+    machine, workload identity in CI, or ``ANTHROPIC_API_KEY``. No key is read or stored here.
+    """
+
+    def __init__(self, name: str, max_output_tokens: int = 1024, client=None):
+        self.name = name
+        self.max_output_tokens = max_output_tokens
+        if client is None:
+            import anthropic
+
+            client = anthropic.Anthropic(max_retries=2)
+        self.client = client
+
+    def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
+        system, convo = to_anthropic_messages(messages)
+        tool_defs = [{"name": t["name"], "description": t["description"], "input_schema": t["input_schema"]}
+                     for t in tools]
+        try:
+            resp = self.client.messages.create(
+                model=self.name, max_tokens=self.max_output_tokens, system=system,
+                messages=convo, tools=tool_defs)
+        except Exception as exc:  # the SDK already retried transient errors
+            raise ModelError(f"{type(exc).__name__}: {exc}") from exc
+
+        usage = resp.usage
+        for block in resp.content:
+            if block.type == "tool_use":
+                return ModelStep(ToolCall(block.name, dict(block.input)), usage.input_tokens, usage.output_tokens)
+        text = " ".join(b.text for b in resp.content if b.type == "text").strip()
+        return ModelStep(Final(text or "(no answer)"), usage.input_tokens, usage.output_tokens)
+
+
+def build_model(cfg) -> Model:
+    """Pick the model from tenant config. Switching models is a YAML change."""
+    if cfg.provider == "anthropic":
+        return AnthropicModel(cfg.name, cfg.max_output_tokens)
+    return OfflineIntakeModel()

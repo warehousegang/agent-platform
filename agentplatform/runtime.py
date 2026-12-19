@@ -82,8 +82,10 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
     if agent_cfg is None or not agent_cfg.enabled:
         raise AgentNotAllowed(f"agent '{agent}' is not enabled for tenant '{cfg.id}'")
 
-    # Roles come from the control plane's user table, not just the token.
-    principal = Principal(principal.user_id, principal.tenant_id, frozenset(user["roles"]))
+    # Roles come from the control plane's user table, not just the token. A session can only narrow
+    # them (single sign-on maps IdP groups to roles, ADR 0010), never add to them.
+    roles = frozenset(user["roles"])
+    principal = Principal(principal.user_id, principal.tenant_id, roles & principal.roles)
     cred = mint_run_credential(principal, set(agent_cfg.tools))
     b = cfg.budgets
     price_in = Decimal(str(cfg.model.usd_per_mtok_input)) / 1_000_000

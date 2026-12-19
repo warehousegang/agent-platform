@@ -109,6 +109,7 @@ def _sandbox(cfg: TenantConfig) -> TenantConfig:
     raw["id"] = f"eval-{uuid.uuid4().hex[:12]}"
     raw["name"] = f"Eval sandbox for {cfg.id}"
     raw["kind"] = "eval"
+    raw["sso"] = None  # sandboxes never take sign-ins, and an issuer belongs to one tenant
     sandbox = TenantConfig.model_validate(raw)
     sync_tenants([sandbox])
     return sandbox

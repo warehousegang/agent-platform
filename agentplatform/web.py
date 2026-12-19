@@ -72,15 +72,22 @@ def home(request: Request, ap_session: str | None = Cookie(default=None)):
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, "sso": _sso_offered()})
+
+
+def _sso_offered() -> bool:
+    """Show the identity-provider sign-in only when some client has it set up, and never in the demo."""
+    from .sso import any_tenant_has_sso
+
+    return not demo_mode() and any_tenant_has_sso()
 
 
 @router.post("/login", response_class=HTMLResponse)
 def login(request: Request, token: str = Form(...)):
     token = token.strip()
     if _page_principal(token) is None:
-        return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid."},
-                                          status_code=401)
+        return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid.",
+                                                                  "sso": _sso_offered()}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=request.url.scheme == "https",
                     max_age=3600)

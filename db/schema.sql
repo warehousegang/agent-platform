@@ -167,3 +167,34 @@ GRANT SELECT, INSERT, UPDATE ON platform.crm_contacts TO app_runtime;
 GRANT SELECT, INSERT, UPDATE ON platform.runs TO app_runtime;
 GRANT SELECT, INSERT ON platform.audit_events TO app_runtime;
 GRANT USAGE ON SEQUENCE platform.audit_events_id_seq TO app_runtime;
+
+-- ==== FAC-148: Per-client sign-in through each client's identity provider (OIDC) ====
+-- One row per sign-in in flight: state, nonce and PKCE verifier stay server-side, are bound to
+-- the browser that started the flow, live ten minutes and are deleted on first use.
+-- Control plane only: app_runtime gets no grants on it.
+CREATE TABLE IF NOT EXISTS platform.sso_flows (
+  state_hash    text PRIMARY KEY,
+  tenant_id     text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  nonce         text NOT NULL,
+  code_verifier text NOT NULL,
+  browser_hash  text NOT NULL,
+  redirect_uri  text NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  expires_at    timestamptz NOT NULL
+);
+ALTER TABLE platform.sso_flows ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.sso_flows FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON platform.sso_flows;
+CREATE POLICY tenant_isolation ON platform.sso_flows
+  USING (tenant_id = platform.current_tenant()) WITH CHECK (tenant_id = platform.current_tenant());
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.sso_flows';
+  EXECUTE format('CREATE POLICY control_plane ON platform.sso_flows TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.sso_flows FROM app_runtime;
+
+-- The issuer decides the tenant, so no two tenants may share one.
+CREATE UNIQUE INDEX IF NOT EXISTS tenants_sso_issuer_unique
+  ON platform.tenants (lower(rtrim(config->'sso'->>'issuer', '/')))
+  WHERE config->'sso'->>'issuer' IS NOT NULL;

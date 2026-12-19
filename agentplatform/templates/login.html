@@ -2,10 +2,23 @@
 {% block title %}Sign in · switchyard{% endblock %}
 {% block body %}
 <h1>Sign in</h1>
+{% if sso %}
+<p class="prompt">sso --company &lt;id&gt;</p>
+<p class="sub">Sign in through your company's identity provider.</p>
+<form method="get" action="/sso/start" style="margin-bottom:28px">
+  <label class="eyebrow" for="sso-tenant">Company ID</label>
+  <input id="sso-tenant" name="tenant" required pattern="[a-z0-9][a-z0-9-]{1,62}" placeholder="northwind-hvac"
+         autocomplete="organization" spellcheck="false"
+         style="display:block;width:100%;margin-top:6px;font:13px var(--mono);padding:10px;color:var(--ink);background:var(--bg-deep);border:1px solid var(--line);border-radius:8px">
+  <button type="submit">Sign in with your identity provider</button>
+</form>
+<p class="sub">Or paste a platform user token.</p>
+{% else %}
 <p class="sub">Paste a user token. Generate one with <code>python -m agentplatform.tokens</code>.</p>
+{% endif %}
 <form method="post" action="/login">
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <textarea name="token" required autofocus></textarea>
+  <textarea name="token" required {% if not sso %}autofocus{% endif %}></textarea>
   <button type="submit">Sign in</button>
 </form>
 {% endblock %}

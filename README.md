@@ -139,6 +139,15 @@ roles before returning anything, so a hidden entity leaves no id, name or count 
 client's page shows the links the signed-in user may see. Proved by `tests/test_context_graph.py`
 and the `restricted-entity` eval. See [ADR 0009](docs/adr/0009-enterprise-context-graph.md).
 
+## Sign-in through a client's identity provider
+
+Add an `sso:` block (issuer, client id, the *name* of the env var holding the client secret, and
+a group-to-role map) to a client's YAML and its users sign in at `/sso/<client>/login` with
+authorization code + PKCE. The tenant comes from the issuer that signed the ID token, users must
+be declared in the YAML, and IdP groups can narrow roles but never add to them. Tested against an
+in-process fake IdP (`tests/test_sso.py`); off in `DEMO_MODE`. See
+[ADR 0010](docs/adr/0010-per-client-oidc.md).
+
 ## Public demo (Railway)
 
 `DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
@@ -179,4 +188,3 @@ The client companies in `tenants/` are fictional.
 
 * **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
 * **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
-* **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.

@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -84,6 +85,42 @@ class UserConfig(BaseModel):
     roles: list[str]
 
 
+def check_provider_url(url: str, what: str = "issuer") -> str:
+    """OIDC URLs must be https. Plain http is allowed only on loopback, for local fakes and tests."""
+    u = urlsplit(url)
+    loopback = u.hostname in {"localhost", "127.0.0.1", "::1"}
+    if not u.hostname or not (u.scheme == "https" or (u.scheme == "http" and loopback)):
+        raise ValueError(f"{what} must be an https URL (http only on localhost)")
+    if u.query or u.fragment or u.username or u.password:
+        raise ValueError(f"{what} must not carry a query, fragment or credentials")
+    return url
+
+
+class SSOConfig(BaseModel, extra="forbid"):
+    """Sign-in through the client's own identity provider (OIDC). See ADR 0010."""
+
+    issuer: str
+    client_id: str = Field(min_length=1, max_length=255)
+    # The NAME of an environment variable holding the client secret. Never the secret itself.
+    client_secret_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    groups_claim: str = "groups"
+    scopes: list[str] = ["openid", "email", "profile"]
+    # IdP group -> platform roles. Groups not listed here grant nothing.
+    role_map: dict[str, list[str]] = {}
+
+    @field_validator("issuer")
+    @classmethod
+    def issuer_url(cls, v: str) -> str:
+        return check_provider_url(v)
+
+    @field_validator("scopes")
+    @classmethod
+    def has_openid(cls, v: list[str]) -> list[str]:
+        if "openid" not in v:
+            raise ValueError("scopes must include openid")
+        return v
+
+
 class TenantConfig(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str
@@ -117,6 +154,8 @@ class TenantConfig(BaseModel):
                 raise ValueError(f"entity type '{name}' uses roles no tool or user has: {unknown}")
         return self
 
+    sso: SSOConfig | None = None
+
     @field_validator("id")
     @classmethod
     def not_reserved(cls, v: str) -> str:
@@ -126,7 +165,8 @@ class TenantConfig(BaseModel):
 
     def public_json(self) -> dict:
         """Config as stored in the control plane (users live in their own table)."""
-        return self.model_dump(exclude={"users"})
+        # sso is left out when unset, so configs without it hash the same as before it existed
+        return self.model_dump(exclude={"users"} | ({"sso"} if self.sso is None else set()))
 
 
 def load_tenant_file(path: Path) -> TenantConfig:
@@ -134,16 +174,42 @@ def load_tenant_file(path: Path) -> TenantConfig:
 
 
 def load_tenant_dir(directory: Path) -> list[TenantConfig]:
-    return [load_tenant_file(p) for p in sorted(Path(directory).glob("*.yaml"))]
+    configs = [load_tenant_file(p) for p in sorted(Path(directory).glob("*.yaml"))]
+    check_unique_issuers(configs)
+    return configs
+
+
+def _issuer_key(issuer: str) -> str:
+    return issuer.rstrip("/").lower()
+
+
+def check_unique_issuers(configs: list[TenantConfig]) -> None:
+    """Each identity provider belongs to exactly one client, because the issuer decides the tenant."""
+    seen: dict[str, str] = {}
+    for cfg in configs:
+        if cfg.sso is None:
+            continue
+        key = _issuer_key(cfg.sso.issuer)
+        if key in seen and seen[key] != cfg.id:
+            raise ValueError(f"SSO issuer {cfg.sso.issuer} is used by both '{seen[key]}' and '{cfg.id}'")
+        seen[key] = cfg.id
 
 
 def sync_tenants(configs: list[TenantConfig]) -> list[str]:
     """Push tenant config from files into the control plane tables. Idempotent."""
     from .db import control_plane_tx
 
+    check_unique_issuers(configs)
     changed = []
     with control_plane_tx() as conn:
         for cfg in configs:
+            if cfg.sso is not None:
+                taken = conn.execute(
+                    """SELECT id FROM platform.tenants WHERE id <> %s
+                         AND lower(rtrim(config->'sso'->>'issuer', '/')) = %s""",
+                    (cfg.id, _issuer_key(cfg.sso.issuer))).fetchone()
+                if taken:
+                    raise ValueError(f"SSO issuer {cfg.sso.issuer} already belongs to '{taken['id']}'")
             body = cfg.public_json()
             digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
             row = conn.execute(

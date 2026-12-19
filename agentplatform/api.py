@@ -15,9 +15,24 @@ app = FastAPI(title="Agent platform", version="0.1.0")
 
 
 def _mount_pages() -> None:
-    from .web import router
+    from fastapi.exception_handlers import http_exception_handler
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    from .web import router, templates
 
     app.include_router(router)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def page_errors(request, exc):
+        # JSON for the API, a readable page for browsers
+        if request.url.path.startswith("/v1/") or "text/html" not in request.headers.get("accept", ""):
+            return await http_exception_handler(request, exc)
+        titles = {403: "Not allowed", 404: "Not found", 429: "Slow down"}
+        return templates.TemplateResponse(
+            request, "error.html",
+            {"who": None, "status": exc.status_code, "title": titles.get(exc.status_code, "Something went wrong"),
+             "detail": str(exc.detail).capitalize() + "."},
+            status_code=exc.status_code)
 
 
 _mount_pages()

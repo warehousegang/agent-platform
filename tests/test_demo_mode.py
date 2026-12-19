@@ -114,3 +114,16 @@ def test_refuses_a_runtime_role_that_can_bypass_rls():
 def test_runtime_dsn_is_derived_from_the_owner_dsn():
     dsn = runtime_dsn_from_owner("postgresql://postgres:s3cret@db.internal:5432/railway", "p@ss/word")
     assert dsn == "postgresql://app_runtime:p%40ss%2Fword@db.internal:5432/railway"
+
+
+def test_sign_out_returns_to_the_demo_landing(demo):
+    r = enter(demo, "dana").get("/logout", follow_redirects=False)
+    assert r.headers["location"] == "/"
+
+
+def test_browsers_get_an_error_page_and_the_api_keeps_json(demo):
+    client = enter(demo, "dana")
+    page = client.get("/runs/00000000-0000-0000-0000-000000000000", headers={"accept": "text/html"})
+    assert page.status_code == 404 and "<h1>Not found</h1>" in page.text and "Run not found." in page.text
+    api = client.get("/v1/scoreboard", headers={"accept": "application/json"})
+    assert api.headers["content-type"].startswith("application/json")

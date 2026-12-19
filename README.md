@@ -208,6 +208,23 @@ See [docs/architecture.md](docs/architecture.md) for the full picture and
 
 The client companies in `tenants/` are fictional.
 
+### Sandboxed tool workers
+
+Every tool call runs in its own short-lived worker process (`agentplatform/worker.py`), not in
+the API process. The worker gets only the run credential, the tool name and the arguments; it
+verifies the credential itself and takes the tenant from it. Each call has a wall-clock limit,
+a memory limit (`budgets.max_tool_seconds`, `budgets.max_tool_memory_mb`), a scrubbed
+environment, a fresh temp directory, and no network except the database. A tool that hangs or
+runs out of memory is killed, and the run ends as `failed` with the reason in the audit log.
+`TOOL_EXECUTION=inprocess` switches back to the old behaviour. This contains faults in our own
+tools; it is not a boundary for untrusted code. [ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)
+covers what is enforced and the microVM or managed-sandbox step that untrusted code tools need.
+
 ## Not built yet
 
-* **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
+* **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
+  memory, network, processes) but share the OS user and database login; running code a client or
+  model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).
+* **Live HubSpot verification.** The connector is tested against a local fake HubSpot; it still needs
+  one run against a real developer test account.
+* **Events in the context graph.** Entities and relationships exist; events are only in the audit log.

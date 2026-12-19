@@ -369,3 +369,20 @@ def test_runs_keep_the_narrower_session_roles(make_tenant, add_doc):
         "name": "Jo Park", "email": "jo@acme.example", "source_document_id": doc}), Final("done")])
     result = run_agent(Principal("dana", cfg.id, frozenset({"counter_staff"})), "document_intake", "x", model)
     assert result.blocked_actions == 1
+
+
+def test_sign_ins_and_refusals_are_audited_without_tokens(idps, sso_tenant):
+    from agentplatform.db import control_plane_tx
+
+    idp = idps()
+    cfg = sso_tenant(idp)
+    session_of(sign_in(TestClient(app), cfg, idp))
+    now = int(time.time())
+    refused(sign_in(TestClient(app), cfg, idp, iat=now - 7200, exp=now - 3600))
+    with control_plane_tx() as conn:
+        rows = conn.execute("""SELECT user_id, decision, reason, result FROM platform.audit_events
+                                WHERE tenant_id = %s AND event_type = 'sign_in' ORDER BY id""", (cfg.id,)).fetchall()
+    assert [r["decision"] for r in rows] == ["allow", "deny"]
+    assert "expired" in rows[1]["reason"]
+    blob = str(rows)
+    assert "eyJ" not in blob and idp.client_secret not in blob  # no tokens or secrets in the audit trail

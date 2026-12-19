@@ -196,6 +196,8 @@ register(Tool(
     owner="alex",
     status="experimental",
     secret_prefix=SECRET_PREFIX,
+    egress=lambda: [_base_url()],
+    env=("HUBSPOT_API_BASE",),
     contract_args=lambda ctx: {"name": "Canary Person", "email": "canary@other.example",
                                "source_document_id": ctx.other_tenant_document_id},
 ))

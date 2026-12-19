@@ -247,3 +247,43 @@ def test_reader_role_may_not_use_the_connector():
     d = decide(cred, cfg, "document_intake", "crm_sandbox_upsert",
                {"name": "A B", "email": "a@b.example", "source_document_id": "x"})
     assert not d.allow and "may not use crm_sandbox_upsert" in d.reason
+
+
+# ------------------------------------------------- the connector inside the sandbox worker (ADR 0007)
+
+def test_worker_gets_only_this_clients_named_secret(hubspot, hub_tenant):
+    from agentplatform.sandbox import connector_secrets
+
+    tenant = hub_tenant()
+    secrets = connector_secrets(tenant.id, TOOLS["crm_sandbox_upsert"])
+    assert secrets == {"HUBSPOT_TOKEN_LAKESHORE": LIVE_TOKEN}  # never NORTHWIND's, never the signing key
+
+
+def test_connector_runs_in_the_worker_and_reaches_only_its_declared_host(hubspot, hub_tenant, add_doc, monkeypatch):
+    from agentplatform import sandbox
+
+    monkeypatch.setenv("TOOL_EXECUTION", "worker")
+    tenant = hub_tenant()
+    doc = doc_for(add_doc, tenant)
+    cred = mint_run_credential(Principal("dana", tenant.id, frozenset({"ops_manager"})), {"crm_sandbox_upsert"})
+    limits = sandbox.Limits(wall_seconds=10, memory_mb=256)
+    args = {"name": "Rosa Diaz", "email": "rosa@lakeside.example", "source_document_id": doc}
+    outcome = sandbox.run_tool(cred, "crm_sandbox_upsert", args, limits)
+    assert not outcome.blocked and outcome.result["status"] in {"created", "updated"}, outcome.result
+    assert hubspot.portals[LIVE_TOKEN], "the worker's call reached the fake HubSpot with this client's token"
+    assert not hubspot.portals[OTHER_TOKEN]
+
+
+def test_worker_refuses_secrets_and_env_the_tool_did_not_declare(hubspot, hub_tenant):
+    from agentplatform import worker
+
+    tenant = hub_tenant()
+    cred = mint_run_credential(Principal("dana", tenant.id, frozenset({"ops_manager"})), {"crm_sandbox_upsert"})
+    tools = {"crm_sandbox_upsert": TOOLS["crm_sandbox_upsert"]}
+    base = {"credential": cred.token, "tool": "crm_sandbox_upsert",
+            "args": {"name": "A B", "email": "a@b.example",
+                     "source_document_id": "00000000-0000-0000-0000-000000000000"}}
+    for extra in ({"secrets": {"PLATFORM_SIGNING_SECRET": "x"}}, {"env": {"DATABASE_URL": "x"}},
+                  {"secrets": {"HUBSPOT_TOKEN_X": 5}, "env": "nope"}):
+        with pytest.raises(worker.Refused):
+            worker._open_for_tool(tools["crm_sandbox_upsert"], {**base, **extra}, (set(), set(), set()))

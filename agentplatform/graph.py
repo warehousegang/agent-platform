@@ -154,6 +154,24 @@ def after_write(cred: RunCredential, conn, cfg, tool_name: str, args, result: di
     return linker(cred, conn, cfg.entity_types, args, result)
 
 
+def run_with_links(cred: RunCredential, conn, tool: Tool, parsed) -> dict:
+    """Run a tool and, for writes, its context-graph links in the caller's ONE transaction.
+
+    Used by both execution modes (in-process and the sandbox worker), so a failed link always
+    rolls back the write it belongs to. The worker reads the tenant's config through RLS here
+    rather than trusting it from the caller.
+    """
+    result = tool.run(cred, conn, parsed)
+    if tool.writes:
+        from .config import TenantConfig
+
+        row = conn.execute("SELECT config FROM platform.tenants WHERE id = %s", (cred.tenant_id,)).fetchone()
+        if row is not None:
+            cfg = TenantConfig.model_validate({**row["config"], "users": []})
+            result = after_write(cred, conn, cfg, tool.name, parsed, result)
+    return result
+
+
 def backfill(tenant_id: str, entity_types: dict[str, EntityTypeConfig]) -> int:
     """Link every existing contact (for databases that predate the graph). Idempotent."""
     from .db import tenant_tx

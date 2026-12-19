@@ -39,6 +39,7 @@ from dataclasses import dataclass
 import jwt
 from fastapi import APIRouter, Cookie, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from psycopg.types.json import Jsonb
 
 from .config import SSOConfig, TenantConfig, check_provider_url
 from .db import control_plane_tx
@@ -381,12 +382,28 @@ def sso_login(tenant_id: str, request: Request):
     return resp
 
 
+def _audit_sign_in(tenant_id: str, user_id: str, allowed: bool, reason: str, roles=()) -> None:
+    """Every SSO outcome for a known client goes in that client's append-only audit table."""
+    from .db import tenant_tx
+
+    try:
+        with tenant_tx(tenant_id) as conn:
+            conn.execute(
+                """INSERT INTO platform.audit_events (user_id, event_type, decision, reason, result)
+                   VALUES (%s, 'sign_in', %s, %s, %s)""",
+                (user_id, "allow" if allowed else "deny", reason[:300],
+                 Jsonb({"method": "sso", "roles": sorted(roles)})))
+    except Exception:  # never let auditing turn a refusal into a 500; it is still logged
+        log.exception("could not audit sso sign-in for %s", tenant_id)
+
+
 @router.get("/sso/callback", name="sso_callback")
 def sso_callback(request: Request, code: str = "", state: str = "", error: str = "",
                  ap_sso: str | None = Cookie(default=None)):
     from .web import COOKIE
 
     _closed_in_demo()
+    flow = None
     try:
         if not state:
             raise SSOError("the sign-in response is missing its state")
@@ -396,8 +413,11 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
         user_id, tenant_id, roles = complete_sign_in(code, flow)
     except SSOError as exc:
         log.warning("sso sign-in refused: %s", exc)
+        if flow is not None:  # the client is known once a real flow was consumed
+            _audit_sign_in(flow.tenant_id, "unknown", False, str(exc))
         raise HTTPException(exc.status, str(exc)) from exc
     log.info("sso sign-in: user %s tenant %s roles %s", user_id, tenant_id, roles)
+    _audit_sign_in(tenant_id, user_id, True, "signed in through the client's identity provider", roles)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, issue_user_token(user_id, tenant_id, roles, ttl=SESSION_TTL_SECONDS),
                     httponly=True, samesite="lax", secure=request.url.scheme == "https",

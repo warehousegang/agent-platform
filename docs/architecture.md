@@ -28,8 +28,9 @@
    enabled for this agent in this tenant, the user's roles allow it, arguments don't try to set
    identity or tenant, and arguments match the tool's schema. Denials that look like
    manipulation send the run to human review.
-5. The tool runs in `tenant_tx(credential.tenant_id)`. The database rejects anything outside
-   that tenant.
+5. The tool runs in a fresh sandboxed worker process (time and memory limits, no network but
+   the database; ADR 0007), which verifies the credential itself and opens
+   `tenant_tx(credential.tenant_id)`. The database rejects anything outside that tenant.
 6. Writes pass a deterministic validator first (for example, the email must appear in the
    source document). If validation fails, nothing is written and the run is flagged.
 7. An audit event records user, agent, tool, decision, reason, input, result, tokens and cost.

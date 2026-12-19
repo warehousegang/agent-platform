@@ -56,6 +56,11 @@ class Tool:
     contract_args: Callable[[ContractContext], dict] | None = field(default=None, compare=False)
     # Connectors that call a client system: the required prefix of the per-client secret's name.
     secret_prefix: str | None = None
+    # Connectors only: the base URLs this tool may reach. The sandbox worker opens the network to
+    # these hosts, for this one call, and to nothing else (ADR 0007). Read at call time.
+    egress: Callable[[], list[str]] | None = field(default=None, compare=False)
+    # Non-secret environment variables the worker passes through to this tool (e.g. a test base URL).
+    env: tuple[str, ...] = ()
 
     def spec(self) -> dict:
         return {"name": self.name, "description": self.description,

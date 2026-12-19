@@ -104,6 +104,27 @@ Admin scoreboard
   northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
 ```
 
+## Public demo (Railway)
+
+`DEMO_MODE=1` turns on a landing page with one-click sign-in as a fictional client user or the
+platform admin, and a capped "Run the intake agent" button. Demo runs always use the offline
+model (no AI spend), and the JSON API's tenant routes are closed. See
+[ADR 0005](docs/adr/0005-public-demo-on-railway.md).
+
+1. New Railway project → Deploy from GitHub → this repo. It builds from the `Dockerfile`.
+2. Add a PostgreSQL database to the project.
+3. On the app service, set variables:
+   * `OWNER_DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
+   * `APP_RUNTIME_PASSWORD` = a random string
+   * `PLATFORM_SIGNING_SECRET` = a random string of 32+ characters
+   * `DEMO_MODE` = `1`
+
+   Don't set `DATABASE_URL`: the app derives it for the `app_runtime` role. If it ever points at
+   an account that can bypass row-level security, the app refuses to start.
+4. Generate a public domain, and turn on Serverless so the app sleeps when idle.
+
+`python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
+
 ## How it's put together
 
 See [docs/architecture.md](docs/architecture.md) for the full picture and

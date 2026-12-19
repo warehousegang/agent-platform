@@ -34,6 +34,10 @@ def principal(authorization: str = Header(...)) -> Principal:
 
 
 def tenant_principal(p: Principal = Depends(principal)) -> Principal:
+    from .settings import demo_mode
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only; use the demo pages")
     if p.is_platform_admin:
         raise HTTPException(403, "platform admins do not act inside tenants")
     return p

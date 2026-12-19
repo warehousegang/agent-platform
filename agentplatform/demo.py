@@ -94,9 +94,29 @@ def seed_demo() -> bool:
         summary["model"] = "offline"
         record_results(summary, 1)
     if has_runs:
+        link_existing_contacts()  # databases seeded before the context graph existed (ADR 0009)
         return False
     run_demo_agents(OfflineIntakeModel, out=lambda _: None)
     return True
+
+
+def link_existing_contacts() -> int:
+    """Link every client's saved contacts into its context graph. Idempotent; safe on every startup."""
+    from .graph import backfill
+
+    return sum(backfill(c.id, c.entity_types) for c in load_tenant_dir(ROOT / "tenants") if c.entity_types)
+
+
+def print_links(out=print) -> None:
+    from .graph import visible_links
+
+    for c in load_tenant_dir(ROOT / "tenants"):
+        writer = next((u for u in c.users if u.id == c.evals.users.get("writer")), None)
+        if not c.entity_types or writer is None:
+            continue
+        with tenant_tx(c.id) as conn:
+            for x in visible_links(conn, writer.roles):
+                out(f"  {c.id:20} {x['from_type']} {x['from_name']} -{x['kind']}-> {x['to_type']} {x['to_name']}")
 
 
 def main() -> None:
@@ -110,6 +130,10 @@ def main() -> None:
     apply_schema()
     sync_tenants(load_tenant_dir(ROOT / "tenants"))
     run_demo_agents(model)
+    link_existing_contacts()
+
+    print("\nContext graph (what each client's writer can see)")
+    print_links()
 
     print("\nAdmin scoreboard")
     with control_plane_tx() as conn:

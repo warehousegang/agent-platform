@@ -35,4 +35,20 @@
   <tr><td colspan="8" class="sub">No runs yet.</td></tr>
   {% endfor %}
 </table>
+
+<h2 id="context-graph">Context graph</h2>
+<p class="sub">Contacts linked to their company and the document they came from, by code after each
+  contact write. Only what your roles may see is shown, with no hint of anything else.</p>
+<table>
+  <tr><th>From</th><th>Relationship</th><th>To</th></tr>
+  {% for l in links %}
+  <tr>
+    <td><span class="sub">{{ l.from_type }}</span> {{ l.from_name }}</td>
+    <td><code>{{ l.kind }}</code></td>
+    <td><span class="sub">{{ l.to_type }}</span> {{ l.to_name }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3" class="sub">No links you can see yet.</td></tr>
+  {% endfor %}
+</table>
 {% endblock %}

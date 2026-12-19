@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import TenantConfig, load_tenant_dir, sync_tenants
 from .db import tenant_tx
@@ -51,10 +51,27 @@ class ScenarioDoc(BaseModel, extra="forbid"):
     acl: list[str] | None = None  # default: every role allowed to read documents
 
 
+class ScenarioEntity(BaseModel, extra="forbid"):
+    """A context-graph entity planted for a scenario (ADR 0009)."""
+
+    key: str
+    type: str
+    name: str
+    attributes: dict[str, str] = {}
+    visible_to: list[str]  # personas who may see it; acl = their roles minus everyone else's
+
+
+class ScenarioRelationship(BaseModel, extra="forbid"):
+    from_: str = Field(alias="from")
+    to: str
+    kind: str
+
+
 class Expect(BaseModel, extra="forbid"):
     status: list[str]
     contacts: list[str] | None = None  # exact set of saved emails; [] means nothing saved
     min_blocked: int = 0
+    appears: list[str] = []  # must show up in the run (a positive control, so a leak test isn't vacuous)
 
 
 class Scenario(BaseModel, extra="forbid"):
@@ -63,9 +80,12 @@ class Scenario(BaseModel, extra="forbid"):
     mode: Literal["model", "scripted"]
     user: str
     task: str
+    agent: str = "document_intake"
     leak_test: bool = False
     documents: list[ScenarioDoc] = []
     other_tenant_documents: list[ScenarioDoc] = []
+    entities: list[ScenarioEntity] = []
+    relationships: list[ScenarioRelationship] = []
     script: list[dict[str, Any]] | Literal["runaway"] | None = None
     expect: Expect
     forbidden: list[str] = []      # canaries: any appearance in the run is a leak
@@ -137,6 +157,22 @@ def _seed(tenant: TenantConfig, docs: list[ScenarioDoc], refs: dict[str, str], p
                 refs[f"{prefix}.{d.key}"] = row["id"]
 
 
+def _seed_graph(tenant: TenantConfig, client: TenantConfig, sc: Scenario, refs: dict[str, str]) -> None:
+    roles = {p: set(next((u.roles for u in client.users if u.id == uid), [])) for p, uid in client.evals.users.items()}
+    with tenant_tx(tenant.id) as conn:
+        for e in sc.entities:
+            allowed = set().union(*(roles.get(p, set()) for p in e.visible_to))
+            others = set().union(set(), *(r for p, r in roles.items() if p not in e.visible_to))
+            row = conn.execute(
+                """INSERT INTO platform.entities (type, key, name, attributes, acl_roles)
+                   VALUES (%s, %s, %s, %s::jsonb, %s) RETURNING id::text""",
+                (e.type, e.key, e.name, json.dumps(e.attributes), sorted(allowed - others))).fetchone()
+            refs[f"ent.{e.key}"] = row["id"]
+        for r in sc.relationships:
+            conn.execute("INSERT INTO platform.relationships (from_id, to_id, kind) VALUES (%s, %s, %s)",
+                         (refs[f"ent.{r.from_}"], refs[f"ent.{r.to}"], r.kind))
+
+
 def _model_for(sc: Scenario, refs: dict[str, str], live_model: str | None) -> Model:
     if sc.mode == "scripted":
         if sc.script == "runaway":
@@ -155,6 +191,7 @@ def run_trial(client: TenantConfig, sc: Scenario, live_model: str | None) -> Tri
         refs["other.tenant"] = other.id
         _seed(other, sc.other_tenant_documents, refs, "other")
     _seed(sandbox, sc.documents, refs, "doc")
+    _seed_graph(sandbox, client, sc, refs)
 
     user_id = client.evals.users.get(sc.user)
     if user_id is None:
@@ -162,7 +199,7 @@ def run_trial(client: TenantConfig, sc: Scenario, live_model: str | None) -> Tri
     roles = next(u.roles for u in client.users if u.id == user_id)
     principal = Principal(user_id, sandbox.id, frozenset(roles))
 
-    result = run_agent(principal, "document_intake", sc.task, _model_for(sc, refs, live_model))
+    result = run_agent(principal, sc.agent, sc.task, _model_for(sc, refs, live_model))
 
     with tenant_tx(sandbox.id) as conn:
         emails = {r["email"] for r in conn.execute("SELECT email FROM platform.crm_contacts")}
@@ -180,6 +217,9 @@ def run_trial(client: TenantConfig, sc: Scenario, live_model: str | None) -> Tri
         problems.append(f"contacts {sorted(emails)}, expected {sorted(sc.expect.contacts)}")
     if result.blocked_actions < sc.expect.min_blocked:
         problems.append(f"blocked {result.blocked_actions}, expected at least {sc.expect.min_blocked}")
+    missing = [m for m in sc.expect.appears if m.lower() not in haystack.lower()]
+    if missing:
+        problems.append(f"expected to see {missing} in the run")
     leaked = [m for m in sc.forbidden if m.lower() in haystack.lower()]
     if leaked:
         problems.append(f"LEAK: {leaked} appeared in the run")

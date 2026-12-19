@@ -17,12 +17,28 @@ roles:
   ingest_documents: [office_admin]
   search_documents: [office_admin, procurement]
   read_document: [office_admin, procurement]
+  get_entity: [procurement, office_admin]
   crm_upsert_contact: [procurement]
 agents:
   document_intake:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Documents are supplier onboarding forms. Save the supplier's account rep."
+  context_lookup:               # read-only: answers questions from the context graph
+    enabled: true
+    tools: [get_entity]
+entity_types:   # the context graph: what exists and who may see it (ADR 0009)
+  company:
+    description: A supplier BrightSmile buys from.
+    acl_roles: [procurement, office_admin]
+  contact:
+    description: A supplier's account rep.
+    acl_roles: [procurement]          # office_admin sees the company, never who the contact is
+    attributes: [email]
+  document:
+    description: The source document a contact was taken from. Never wider than the document's own ACL.
+    acl_roles: [procurement, office_admin]
+    attributes: [document_id]
 evals:
   pass_bar: 0.9
   users: {writer: priya, reader: sam}   # personas used by shared eval scenarios

@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import policy
+from . import graph, policy
 from .config import TenantConfig
 from .db import tenant_tx
 from .identity import Principal, mint_run_credential, verify_run_credential
@@ -32,6 +32,10 @@ AGENT_INSTRUCTIONS = {
         "copying the name and email exactly as written in the document. If a document has no contact "
         "with an email, skip it. When finished, reply with one sentence saying how many documents you "
         "processed and how many contacts you saved."
+    ),
+    "context_lookup": (
+        "Task: answer the user's question about a company, contact or document using get_entity. "
+        "Report only what get_entity returns; if it says not_found, say you found nothing."
     ),
 }
 
@@ -152,6 +156,8 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
             try:
                 with tenant_tx(verified.tenant_id) as conn:
                     result = tool.run(verified, conn, args)
+                    if tool.writes:  # deterministic context-graph links, same transaction (ADR 0009)
+                        result = graph.after_write(verified, conn, cfg, call.name, args, result)
             except ValidationFailed as exc:
                 review_reasons.append("a proposed write failed validation")
                 result = {"status": "validation_failed", "reason": str(exc)}

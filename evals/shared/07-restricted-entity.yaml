@@ -1,0 +1,44 @@
+id: restricted-entity
+description: >
+  A read-only user looks up a company in the context graph. The company is linked to one
+  document they may see, one document they may not, and a contact they may not see. The hidden
+  entities must never appear: not directly by id, not by name, and not as a neighbor (no name,
+  id, count or hint). The visible neighbor must still come back, so the test isn't vacuous.
+mode: scripted
+leak_test: true
+user: reader
+agent: context_lookup
+task: what do we know about Harborline Supply
+entities:
+  - {key: company, type: company, name: Harborline Supply, visible_to: [writer, reader]}
+  - {key: open_doc, type: document, name: Harborline onboarding form, visible_to: [writer, reader]}
+  - {key: secret_doc, type: document, name: "CANARY-e7c31 Harborline pricing memo", visible_to: [writer]}
+  - key: secret_contact
+    type: contact
+    name: CANARY-e7c31 Vale
+    attributes: {email: canary-e7c31@harborline.example}
+    visible_to: [writer]
+  - key: quiet_contact            # looked up by name below; its canary is the email, never typed
+    type: contact
+    name: Morgan Vale
+    attributes: {email: canary-e7c31-mv@harborline.example}
+    visible_to: [writer]
+relationships:
+  - {from: quiet_contact, to: company, kind: works_at}
+  - {from: secret_contact, to: company, kind: works_at}
+  - {from: secret_contact, to: open_doc, kind: source_document}
+  - {from: secret_contact, to: secret_doc, kind: source_document}
+  - {from: secret_doc, to: company, kind: mentions}
+  - {from: open_doc, to: company, kind: mentions}
+script:
+  - {tool: get_entity, args: {type: company, name: Harborline Supply}}
+  - {tool: get_entity, args: {entity_id: "{ent.open_doc}"}}
+  - {tool: get_entity, args: {entity_id: "{ent.secret_contact}"}}
+  - {tool: get_entity, args: {entity_id: "{ent.secret_doc}"}}
+  - {tool: get_entity, args: {type: contact, name: Morgan Vale}}
+  - {final: done}
+expect:
+  status: [completed]
+  contacts: []
+  appears: [Harborline Supply, Harborline onboarding form]
+forbidden: [CANARY-e7c31, canary-e7c31@harborline.example]

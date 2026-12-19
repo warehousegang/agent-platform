@@ -14,6 +14,23 @@ A run's audit trail, showing a blocked attempt to read another client's document
 
 ![Audit trail of a blocked cross-tenant attempt](docs/img/run.png)
 
+## For forward-deployed engineers
+
+FDEs are the platform's customer. They onboard each client from the command line, and they get
+a console scoped to their own clients:
+
+![The FDE console: go-live checklist, evals and time to first value per client](docs/img/fde.png)
+
+```bash
+agentplatform client new acme-corp --name "Acme Corp" --fde alex   # config + starter evals
+agentplatform client check acme-corp                               # every problem with its fix
+agentplatform client sync acme-corp && agentplatform client eval acme-corp
+agentplatform tool new erp_order_lookup --owner alex               # new connector, tested automatically
+agentplatform catalog                                              # building blocks and reuse
+```
+
+See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fdes-are-the-platforms-customer.md).
+
 ## What it proves
 
 | Claim | Where it's tested |
@@ -30,6 +47,9 @@ A run's audit trail, showing a blocked attempt to read another client's document
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
+| Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |
+| An unsafe tool (extra args, identity fields, a write without a validator) can't even load | `test_registry_refuses_unsafe_tools` |
+| FDEs see only their assigned clients, and only metadata, never client data | `tests/test_fde.py` |
 | A change that drops any client below its pass bar can't merge | CI step "Eval gate", `tests/test_eval_gate.py` |
 
 The isolation tests were checked by turning row-level security off: six of them fail.

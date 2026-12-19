@@ -1,0 +1,33 @@
+# Fictional client, mid-onboarding: created with `agentplatform client new`, config synced, no documents yet.
+id: lakeshore-logistics
+name: Lakeshore Logistics (fictional)
+model:
+  provider: offline            # switch to anthropic (and name: claude-haiku-5-5) when ready
+  name: intake-heuristic-v1
+  usd_per_mtok_input: 0.10
+  usd_per_mtok_output: 0.50
+budgets:
+  max_steps: 10
+  max_tokens_per_run: 30000    # tested starting point for a real model
+  max_cost_usd_per_run: 0.05
+  max_wall_seconds: 30
+value:
+  minutes_saved_per_document: 15   # agreed with the client: carrier packets keyed by hand today
+roles:
+  ingest_documents: [ops_lead]
+  search_documents: [ops_lead, staff]
+  read_document: [ops_lead, staff]
+  crm_upsert_contact: [ops_lead]
+agents:
+  document_intake:
+    enabled: true
+    tools: [search_documents, read_document, crm_upsert_contact]
+    instructions_extra: "Documents are carrier onboarding packets. Save the carrier's dispatch contact."
+evals:
+  pass_bar: 0.9
+  users: {writer: ops-lead, reader: staff-member}
+team:
+  fdes: [alex]
+users:
+  - {id: ops-lead, email: ops-lead@lakeshore-logistics.example, roles: [ops_lead]}
+  - {id: staff-member, email: staff@lakeshore-logistics.example, roles: [staff]}

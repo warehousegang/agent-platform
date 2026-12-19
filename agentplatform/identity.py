@@ -44,6 +44,15 @@ class Principal:
     def is_platform_admin(self) -> bool:
         return "platform_admin" in self.roles
 
+    @property
+    def is_fde(self) -> bool:
+        """A forward-deployed engineer: sees assigned clients' config and health, not their data."""
+        return self.tenant_id == "platform" and "fde" in self.roles
+
+    @property
+    def is_platform_staff(self) -> bool:
+        return self.is_platform_admin or self.is_fde
+
 
 @dataclass(frozen=True)
 class RunCredential:

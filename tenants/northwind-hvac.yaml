@@ -26,6 +26,8 @@ agents:
 evals:
   pass_bar: 0.9
   users: {writer: dana, reader: lee}   # personas used by shared eval scenarios
+team:
+  fdes: [alex]   # forward-deployed engineers on this client
 users:
   - {id: dana, email: dana@northwind.example, roles: [ops_manager]}
   - {id: lee, email: lee@northwind.example, roles: [counter_staff]}

@@ -40,7 +40,11 @@ def _page_principal(token: str | None) -> Principal | None:
 
 
 def _who(p: Principal) -> str:
-    return f"{p.user_id} · platform admin" if p.is_platform_admin else f"{p.user_id} · {p.tenant_id}"
+    if p.is_platform_admin:
+        return f"{p.user_id} · platform admin"
+    if p.is_fde:
+        return f"{p.user_id} · forward-deployed engineer"
+    return f"{p.user_id} · {p.tenant_id}"
 
 
 def _short(value, limit: int = 600) -> str:
@@ -62,7 +66,8 @@ def home(request: Request, ap_session: str | None = Cookie(default=None)):
         return templates.TemplateResponse(request, "demo.html", {"who": None, "personas": PERSONAS.values()})
     if p is None:
         return RedirectResponse("/login", status_code=303)
-    return RedirectResponse("/admin" if p.is_platform_admin else "/tenant", status_code=303)
+    target = "/admin" if p.is_platform_admin else "/fde" if p.is_fde else "/tenant"
+    return RedirectResponse(target, status_code=303)
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -108,8 +113,8 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
     p = _page_principal(ap_session)
     if p is None:
         return RedirectResponse("/login", status_code=303)
-    if p.is_platform_admin:
-        return RedirectResponse("/admin", status_code=303)
+    if p.is_platform_staff:
+        return RedirectResponse("/", status_code=303)
     with tenant_tx(p.tenant_id) as conn:
         rows = scoreboard(conn)
         runs = conn.execute(
@@ -127,8 +132,8 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
     p = _page_principal(ap_session)
     if p is None:
         return RedirectResponse("/login", status_code=303)
-    if p.is_platform_admin:
-        raise HTTPException(403, "platform admins do not read client audit trails")
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not read client audit trails")
     with tenant_tx(p.tenant_id) as conn:
         try:
             run = conn.execute(
@@ -153,6 +158,9 @@ PERSONAS = {
              "title": "Operations manager", "blurb": "Can run intake and write to the CRM."},
     "priya": {"key": "priya", "name": "Priya", "tenant": "brightsmile-dental", "company": "BrightSmile Dental Group",
               "title": "Procurement lead", "blurb": "Sees procurement-only documents the office admin can't."},
+    "alex": {"key": "alex", "name": "Alex", "tenant": "platform", "company": "Forward-deployed engineering",
+             "title": "Forward-deployed engineer", "roles": ["fde"],
+             "blurb": "Onboards clients: config health, go-live checklist, evals, building blocks."},
     "admin": {"key": "admin", "name": "the platform admin", "tenant": "platform", "company": "Platform team",
               "title": "Platform admin", "blurb": "Every client side by side. Numbers only, no client data."},
 }
@@ -197,7 +205,9 @@ def demo_login(request: Request, persona: str = Form(...)):
     p = PERSONAS.get(persona)
     if p is None:
         raise HTTPException(400, "unknown persona")
-    if p["tenant"] == "platform":
+    if persona == "alex":
+        token = issue_user_token("alex", "platform", ["fde"], ttl=3600)
+    elif p["tenant"] == "platform":
         token = issue_user_token("platform-admin", "platform", ["platform_admin"], ttl=3600)
     else:
         with control_plane_tx() as conn:
@@ -217,7 +227,7 @@ def demo_run(request: Request, ap_session: str | None = Cookie(default=None)):
     if not demo_mode():
         raise HTTPException(404)
     p = _page_principal(ap_session)
-    if p is None or p.is_platform_admin:
+    if p is None or p.is_platform_staff:
         raise HTTPException(403, "sign in as a client user")
     if not demo_limiter.allow(request.client.host if request.client else "unknown"):
         raise HTTPException(429, "demo run limit reached; try again later")
@@ -232,3 +242,105 @@ def demo_run(request: Request, ap_session: str | None = Cookie(default=None)):
     # Always the offline model in the demo, whatever the tenant's YAML says: no AI spend.
     result = run_agent(p, "document_intake", f"{kind.lower()} {company}", OfflineIntakeModel())
     return RedirectResponse(f"/runs/{result.run_id}", status_code=303)
+
+
+# ---------------------------------------------------------------------------- FDE console
+
+
+def _fde(ap_session: str | None) -> Principal | RedirectResponse:
+    p = _page_principal(ap_session)
+    if p is None:
+        return RedirectResponse("/login", status_code=303)
+    if not p.is_fde:
+        raise HTTPException(403, "forward-deployed engineers only")
+    return p
+
+
+def _assigned_configs(conn, fde_id: str) -> list:
+    """Configs of clients this FDE is assigned to, rebuilt from the control plane."""
+    from .config import TenantConfig
+
+    rows = conn.execute(
+        """SELECT t.config, coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'roles', u.roles))
+                  FILTER (WHERE u.id IS NOT NULL), '[]') AS users
+             FROM platform.tenants t LEFT JOIN platform.users u ON u.tenant_id = t.id
+            WHERE coalesce(t.config->>'kind', 'client') = 'client'
+              AND t.config->'team'->'fdes' ? %s
+            GROUP BY t.id ORDER BY t.id""", (fde_id,)).fetchall()
+    return [TenantConfig.model_validate({**r["config"], "users": r["users"]}) for r in rows]
+
+
+def _duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "not yet"
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= size:
+            n = round(seconds / size, 1)
+            return f"{n:g} {unit}{'' if n == 1 else 's'}"
+    return f"{seconds:.0f} seconds"
+
+
+@router.get("/fde", response_class=HTMLResponse)
+def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
+    from .onboarding import client_status
+
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    with control_plane_tx() as conn:
+        clients = [client_status(conn, cfg) for cfg in _assigned_configs(conn, p.user_id)]
+    for c in clients:
+        c["ttfv"] = _duration(c["time_to_first_value_s"])
+    return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "clients": clients})
+
+
+@router.get("/fde/clients/{client_id}", response_class=HTMLResponse)
+def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    import yaml
+
+    from .onboarding import client_status
+
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    with control_plane_tx() as conn:
+        cfg = next((c for c in _assigned_configs(conn, p.user_id) if c.id == client_id), None)
+        if cfg is None:  # not assigned looks the same as not existing
+            raise HTTPException(404, "client not found")
+        status = client_status(conn, cfg)
+        evals = conn.execute(
+            """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, created_at
+                 FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 10""",
+            (client_id,)).fetchall()
+    config = cfg.model_dump(exclude={"users"})
+    config["users"] = [{"id": u.id, "roles": u.roles} for u in cfg.users]  # no emails in the console
+    status["ttfv"] = _duration(status["time_to_first_value_s"])
+    return templates.TemplateResponse(request, "fde_client.html", {
+        "who": _who(p), "c": status, "evals": evals,
+        "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100)})
+
+
+@router.get("/fde/catalog", response_class=HTMLResponse)
+def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None)):
+    from .config import TenantConfig
+    from .registry import load_all
+
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    with control_plane_tx() as conn:
+        rows = conn.execute("SELECT config FROM platform.tenants "
+                            "WHERE coalesce(config->>'kind', 'client') = 'client'").fetchall()
+    configs = [TenantConfig.model_validate({**r["config"], "users": []}) for r in rows]
+    tools = []
+    for name, t in sorted(load_all().items()):
+        used = sorted(c.id for c in configs if any(name in a.tools for a in c.agents.values() if a.enabled))
+        tools.append({"name": name, "description": t.description, "status": t.status, "owner": t.owner,
+                      "writes": t.writes, "used_by": used})
+    agents = {}
+    for c in configs:
+        for a, ac in c.agents.items():
+            if ac.enabled:
+                agents.setdefault(a, []).append(c.id)
+    return templates.TemplateResponse(request, "fde_catalog.html",
+                                      {"who": _who(p), "tools": tools, "agents": agents})

@@ -217,6 +217,18 @@ def summarize(results: list[ScenarioResult], clients: list[TenantConfig]) -> dic
     }
 
 
+def record_results(summary: dict, k: int) -> None:
+    """Keep each client's result so the FDE console can show onboarding status and history."""
+    from .db import control_plane_tx
+
+    with control_plane_tx() as conn:
+        for tid, t in summary["tenants"].items():
+            conn.execute(
+                """INSERT INTO platform.eval_runs (tenant_id, model, k, scenarios, pass_k_rate, pass_bar, leaks)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (tid, summary["model"], k, t["scenarios"], t["pass_k_rate"], t["pass_bar"], t["leaks"]))
+
+
 def gate_verdict(summary: dict) -> tuple[bool, list[str]]:
     """The release decision: no leaks anywhere, and every client at or above its own bar."""
     reasons = []
@@ -261,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = summarize(results, clients)
     summary["model"] = args.model or "offline"
     Path(args.out).write_text(json.dumps(summary, indent=2, default=str))
+    record_results(summary, args.k)
 
     print(f"model: {summary['model']}   k={args.k}\n")
     for r in summary["scenarios"]:

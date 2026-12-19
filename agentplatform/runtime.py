@@ -151,7 +151,7 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
             args = tool.args_model.model_validate(call.args)
             try:
                 with tenant_tx(verified.tenant_id) as conn:
-                    result = tool.fn(verified, conn, args)
+                    result = tool.run(verified, conn, args)
             except ValidationFailed as exc:
                 review_reasons.append("a proposed write failed validation")
                 result = {"status": "validation_failed", "reason": str(exc)}

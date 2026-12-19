@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Building blocks · Agent platform{% endblock %}
+{% block body %}
+<p><a href="/fde">← My clients</a></p>
+<h1>Building blocks</h1>
+<p class="sub">Everything here is configured per client, never forked. New connectors start as experimental for one
+  client; the platform team promotes the ones that prove themselves to stable for everyone.</p>
+<table><tr><th>Tool</th><th>Status</th><th>Owner</th><th>Writes</th><th>Used by</th></tr>
+  {% for t in tools %}<tr><td><code>{{ t.name }}</code><br><span class="sub">{{ t.description }}</span></td>
+    <td><span class="pill {{ 'completed' if t.status == 'stable' else 'needs_review' }}">{{ t.status }}</span></td>
+    <td>{{ t.owner }}</td><td>{{ "yes, with a validator" if t.writes else "no" }}</td>
+    <td>{{ t.used_by|length }} client{{ "" if t.used_by|length == 1 else "s" }}<br><span class="sub">{{ t.used_by|join(", ") }}</span></td></tr>
+  {% endfor %}
+</table>
+<h2 style="font-size:17px; margin-top:28px">Agents</h2>
+<table><tr><th>Agent</th><th>Clients</th></tr>
+  {% for a, users in agents.items() %}<tr><td><code>{{ a }}</code></td><td>{{ users|length }}: {{ users|join(", ") }} (one implementation)</td></tr>{% endfor %}
+</table>
+<p class="note">Add a connector: <code>agentplatform tool new &lt;name&gt; --owner &lt;you&gt;</code>. Every registered tool is
+  automatically attacked with another client's data by the contract tests; if it leaks, CI fails.</p>
+{% endblock %}

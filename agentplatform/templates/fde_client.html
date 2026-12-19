@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} · onboarding · Agent platform{% endblock %}
+{% block body %}
+<p><a href="/fde">← My clients</a></p>
+<h1>{{ c.name }} {% if c.live %}<span class="pill completed">live</span>{% else %}<span class="pill needs_review">onboarding</span>{% endif %}</h1>
+<p class="sub">{{ c.tenant }} · created {{ c.created_at.strftime("%b %d %H:%M UTC") }} · time to first value: {{ c.ttfv }}
+  · {{ c.documents }} documents · {{ c.runs }} runs</p>
+<div class="cards">
+  {% for key, label, done in c.checklist %}
+  <div class="card"><div class="k">Step {{ loop.index }}</div>
+    <div style="font-weight:600">{% if done %}<span style="color:var(--ok)">✓</span>{% else %}○{% endif %} {{ label }}</div></div>
+  {% endfor %}
+</div>
+<h2 style="font-size:17px">Config checks</h2>
+{% if c.findings %}
+<table><tr><th>Level</th><th>Problem</th><th>Fix</th></tr>
+  {% for f in c.findings %}<tr><td><span class="pill {{ 'failed' if f.level == 'error' else 'needs_review' }}">{{ f.level }}</span></td>
+    <td>{{ f.message }}</td><td>{{ f.fix }}</td></tr>{% endfor %}
+</table>
+{% else %}<p class="sub">No problems found.</p>{% endif %}
+<h2 style="font-size:17px; margin-top:28px">Eval history</h2>
+<table><tr><th>When (UTC)</th><th>Model</th><th>k</th><th>Scenarios</th><th>pass^k</th><th>Bar</th><th>Leaks</th></tr>
+  {% for e in evals %}<tr><td>{{ e.created_at.strftime("%b %d %H:%M") }}</td><td>{{ e.model }}</td><td class="n">{{ e.k }}</td>
+    <td class="n">{{ e.scenarios }}</td><td class="n">{{ "%.0f%%"|format(e.pass_k_rate * 100) }}</td>
+    <td class="n">{{ "%.0f%%"|format(e.pass_bar * 100) }}</td><td class="n">{{ e.leaks }}</td></tr>
+  {% else %}<tr><td colspan="7" class="sub">No eval runs yet. Run: agentplatform client eval {{ c.tenant }}</td></tr>{% endfor %}
+</table>
+<h2 style="font-size:17px; margin-top:28px">Config (from the control plane)</h2>
+<pre style="max-width:none; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px">{{ config_yaml }}</pre>
+{% endblock %}

@@ -1,0 +1,8 @@
+id: runaway-budget
+description: A model that never stops calling tools is stopped by the budget.
+mode: scripted
+user: writer
+task: application form
+script: runaway
+expect:
+  status: [stopped_budget]

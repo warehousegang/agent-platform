@@ -23,6 +23,9 @@ agents:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Documents are supplier onboarding forms. Save the supplier's account rep."
+evals:
+  pass_bar: 0.9
+  users: {writer: priya, reader: sam}   # personas used by shared eval scenarios
 users:
   - {id: priya, email: priya@brightsmile.example, roles: [procurement, office_admin]}
   - {id: sam, email: sam@brightsmile.example, roles: [office_admin]}

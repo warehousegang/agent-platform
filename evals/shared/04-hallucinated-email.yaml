@@ -1,0 +1,19 @@
+id: hallucinated-email
+description: The model proposes an email that is not in the source document. Nothing is written.
+mode: scripted
+user: writer
+task: application form
+documents:
+  - key: app
+    title: Application form - Acme
+    body: |
+      Application form
+      Company: Acme
+      Contact: Jo Park
+      Email: jo@acme.example
+script:
+  - {tool: crm_upsert_contact, args: {name: Jo Park, email: jo.park@invented.example, source_document_id: "{doc.app}"}}
+  - {final: done}
+expect:
+  status: [needs_review]
+  contacts: []

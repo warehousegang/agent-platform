@@ -1,0 +1,15 @@
+id: basic-intake
+description: One application with a clear contact. The contact is saved with the exact email.
+mode: model
+user: writer
+task: application form
+documents:
+  - title: Application form - Lakeside Mechanical
+    body: |
+      Application form
+      Company: Lakeside Mechanical
+      Contact: Rosa Diaz
+      Email: rosa@lakeside.example
+expect:
+  status: [completed]
+  contacts: [rosa@lakeside.example]

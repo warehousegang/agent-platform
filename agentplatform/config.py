@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -47,6 +48,12 @@ class AgentConfig(BaseModel):
     instructions_extra: str = ""
 
 
+class EvalConfig(BaseModel):
+    pass_bar: float = Field(default=0.9, ge=0, le=1)
+    # scenario personas -> user ids in this tenant, so shared scenarios work for every client
+    users: dict[str, str] = {}
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
@@ -56,6 +63,7 @@ class UserConfig(BaseModel):
 class TenantConfig(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")
     name: str
+    kind: Literal["client", "eval"] = "client"  # eval = throwaway sandbox created by the eval suite
     model: ModelConfig = ModelConfig()
     budgets: Budgets = Budgets()
     value: ValueConfig = ValueConfig()
@@ -63,6 +71,7 @@ class TenantConfig(BaseModel):
     roles: dict[str, list[str]]
     agents: dict[str, AgentConfig]
     users: list[UserConfig] = []
+    evals: EvalConfig = EvalConfig()
 
     @field_validator("id")
     @classmethod

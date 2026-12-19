@@ -23,6 +23,9 @@ agents:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Documents are dealer applications. Save the dealer's primary contact."
+evals:
+  pass_bar: 0.9
+  users: {writer: dana, reader: lee}   # personas used by shared eval scenarios
 users:
   - {id: dana, email: dana@northwind.example, roles: [ops_manager]}
   - {id: lee, email: lee@northwind.example, roles: [counter_staff]}

@@ -19,8 +19,10 @@ WITH r AS (
 ), a AS (
   SELECT tenant_id,
          count(*) FILTER (WHERE decision = 'deny')        AS blocked_actions,
-         count(*) FILTER (WHERE tool = 'crm_upsert_contact' AND decision = 'allow'
-                          AND result->>'status' IN ('created', 'updated')) AS documents_processed
+         -- distinct source documents, so re-running the same document never inflates value
+         count(DISTINCT input->>'source_document_id') FILTER (
+           WHERE tool = 'crm_upsert_contact' AND decision = 'allow'
+             AND result->>'status' IN ('created', 'updated')) AS documents_processed
     FROM platform.audit_events GROUP BY tenant_id
 )
 SELECT t.id AS tenant, t.name,
@@ -34,6 +36,7 @@ SELECT t.id AS tenant, t.name,
   FROM platform.tenants t
   LEFT JOIN r ON r.tenant_id = t.id
   LEFT JOIN a ON a.tenant_id = t.id
+ WHERE coalesce(t.config->>'kind', 'client') = 'client'   -- eval sandboxes never count as value
  ORDER BY t.id
 """
 

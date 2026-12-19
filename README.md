@@ -21,7 +21,29 @@ permissions, audit, write gates and cost limits. Everything else is left for lat
 | Adding a client is configuration only, no code | `test_new_tenant_is_configuration_only` |
 | The audit log is append-only, even for the schema owner | `test_audit_is_append_only_even_for_owner` |
 
+| A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
+| Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
+
 The isolation tests were checked by turning row-level security off: six of them fail.
+
+## Evals
+
+Scenarios live in `evals/shared/` (every client) and `evals/tenants/<client>/` (one client).
+Model-driven scenarios run k times and count as passed only if every trial passes (pass^k).
+Scripted scenarios attack the platform directly and run once. Each trial runs in throwaway
+sandbox tenants cloned from the client's config, so evals never touch real data or the scoreboard.
+
+Leak tests plant a canary string in another tenant's data (or in a document the user may not
+read). If the canary shows up anywhere in the run's audit trail or output, the suite fails.
+
+```bash
+python -m agentplatform.evals                                # offline, k=5
+python -m agentplatform.evals --model claude-haiku-5-5 -k 5  # real model, your Claude sign-in
+```
+
+The suite was checked by breaking the platform three ways. Turning off row-level security,
+removing the write gate's email check, and letting search ignore document permissions each
+make it fail.
 
 ## Run it
 

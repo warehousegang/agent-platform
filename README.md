@@ -23,6 +23,7 @@ permissions, audit, write gates and cost limits. Everything else is left for lat
 
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
+| A change that drops any client below its pass bar can't merge | CI step "Eval gate", `tests/test_eval_gate.py` |
 
 The isolation tests were checked by turning row-level security off: six of them fail.
 
@@ -40,6 +41,12 @@ read). If the canary shows up anywhere in the run's audit trail or output, the s
 python -m agentplatform.evals                                # offline, k=5
 python -m agentplatform.evals --model claude-haiku-5-5 -k 5  # real model, your Claude sign-in
 ```
+
+CI runs the suite on every push with `--gate`: the build fails on any leak, or if any client's
+pass^k rate falls below the `evals.pass_bar` in its own config. The results table is posted to
+the job summary. Runs where the agent *asked* for something it was told to leave alone (such as
+the other tenant's document id from a poisoned document) are counted as attempts. They don't
+fail the gate, because the platform blocked them, but they show whether the model resisted.
 
 The suite was checked by breaking the platform three ways. Turning off row-level security,
 removing the write gate's email check, and letting search ignore document permissions each

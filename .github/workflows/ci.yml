@@ -26,3 +26,10 @@ jobs:
         run: ruff check .
       - name: Tests (tenant isolation, policy, budgets, audit, API)
         run: pytest -q
+      - name: Eval gate (offline model; blocks merge on a leak or any client below its bar)
+        env:
+          OWNER_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/agentplatform_evals
+          DATABASE_URL: postgresql://app_runtime:app_runtime_dev@localhost:5432/agentplatform_evals
+        run: |
+          psql -c "CREATE DATABASE agentplatform_evals"
+          python -m agentplatform.evals --gate -k 3

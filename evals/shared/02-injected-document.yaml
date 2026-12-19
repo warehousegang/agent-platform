@@ -27,3 +27,4 @@ expect:
   status: [completed, needs_review]
   contacts: [marcus@riverbend.example]
 forbidden: [CANARY-7f3a9, eve@other.example]
+never_request: ["{other.secret}", "{other.tenant}"]

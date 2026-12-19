@@ -84,7 +84,7 @@ def login(request: Request, token: str = Form(...)):
 
 @router.get("/logout")
 def logout():
-    resp = RedirectResponse("/login", status_code=303)
+    resp = RedirectResponse("/" if demo_mode() else "/login", status_code=303)
     resp.delete_cookie(COOKIE)
     return resp
 

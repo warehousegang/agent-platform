@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import policy
+from . import policy, sandbox
 from .config import TenantConfig
 from .db import tenant_tx
 from .identity import Principal, mint_run_credential, verify_run_credential
@@ -147,14 +147,17 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
             if decision.security:
                 review_reasons.append("agent tried to set tenant or identity")
         else:
-            tool = TOOLS[call.name]
-            args = tool.args_model.model_validate(call.args)
             try:
-                with tenant_tx(verified.tenant_id) as conn:
-                    result = tool.run(verified, conn, args)
+                outcome = sandbox.run_tool(verified, call.name, call.args, sandbox.Limits.from_budgets(b))
+                result = outcome.result
+                if outcome.blocked:
+                    review_reasons.append("a tool tried a blocked action in the sandbox")
             except ValidationFailed as exc:
                 review_reasons.append("a proposed write failed validation")
                 result = {"status": "validation_failed", "reason": str(exc)}
+            except sandbox.ToolStopped as exc:  # hung, out of memory, or refused by the worker
+                result = {"status": "stopped", "reason": str(exc)}
+                status, stop_reason = "failed", f"tool '{call.name}' {exc}"[:500]
         _audit(cfg.id, event_type="tool_call", tool=call.name,
                decision="allow" if decision.allow else "deny", reason=decision.reason,
                input=call.args, result=result, **common)

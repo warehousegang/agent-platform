@@ -36,6 +36,8 @@ class Budgets(BaseModel):
     max_tokens_per_run: int = 8000
     max_cost_usd_per_run: float = 0.05
     max_wall_seconds: float = 30.0
+    max_tool_seconds: float = Field(default=10.0, gt=0)   # per tool call, enforced by the sandbox worker
+    max_tool_memory_mb: int = Field(default=256, ge=16)
 
 
 class ValueConfig(BaseModel):

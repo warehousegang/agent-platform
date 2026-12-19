@@ -164,9 +164,20 @@ See [docs/architecture.md](docs/architecture.md) for the full picture and
 
 The client companies in `tenants/` are fictional.
 
+### Sandboxed tool workers
+
+Every tool call runs in its own short-lived worker process (`agentplatform/worker.py`), not in
+the API process. The worker gets only the run credential, the tool name and the arguments; it
+verifies the credential itself and takes the tenant from it. Each call has a wall-clock limit,
+a memory limit (`budgets.max_tool_seconds`, `budgets.max_tool_memory_mb`), a scrubbed
+environment, a fresh temp directory, and no network except the database. A tool that hangs or
+runs out of memory is killed, and the run ends as `failed` with the reason in the audit log.
+`TOOL_EXECUTION=inprocess` switches back to the old behaviour. This contains faults in our own
+tools; it is not a boundary for untrusted code. [ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)
+covers what is enforced and the microVM or managed-sandbox step that untrusted code tools need.
+
 ## Not built yet
 
-* **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
 * **Enterprise context graph** that goes past documents and contacts to a client's systems and how they connect.
 * **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
 * **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.

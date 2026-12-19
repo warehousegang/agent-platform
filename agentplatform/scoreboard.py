@@ -21,7 +21,7 @@ WITH r AS (
          count(*) FILTER (WHERE decision = 'deny')        AS blocked_actions,
          -- distinct source documents, so re-running the same document never inflates value
          count(DISTINCT input->>'source_document_id') FILTER (
-           WHERE tool = 'crm_upsert_contact' AND decision = 'allow'
+           WHERE tool IN ('crm_upsert_contact', 'crm_sandbox_upsert') AND decision = 'allow'
              AND result->>'status' IN ('created', 'updated')) AS documents_processed
     FROM platform.audit_events GROUP BY tenant_id
 )

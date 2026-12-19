@@ -55,6 +55,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | An unsafe tool (extra args, identity fields, a write without a validator) can't even load | `test_registry_refuses_unsafe_tools` |
 | FDEs see only their assigned clients, and only metadata, never client data | `tests/test_fde.py` |
 | A change that drops any client below its pass bar can't merge | CI step "Eval gate", `tests/test_eval_gate.py` |
+| A connector can't be promoted while any review check fails, and every review is on an append-only record | `tests/test_promotion.py` |
 
 The isolation tests were checked by turning row-level security off: six of them fail.
 
@@ -149,6 +150,29 @@ model (no AI spend), and the JSON API's tenant routes are closed. See
 
 `python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
 
+## A real CRM connector, and promotion to stable
+
+`crm_sandbox_upsert` writes contacts to a client's HubSpot through the CRM v3 contacts API (search
+by email, then update or create, so reruns never duplicate). It was scaffolded with
+`agentplatform tool new crm_sandbox_upsert --writes` and took **4 minutes from scaffold to passing
+contract tests and evals, against a local fake HubSpot** (`tests/fake_hubspot.py`), by a coding
+agent that had already read the codebase. It has **not yet been verified against a real HubSpot
+account.** Each client's token is a host variable named in its YAML, never stored in the repo,
+and evals use a separate test-account token so they never write to the client's CRM:
+
+```yaml
+roles: {crm_sandbox_upsert: [ops_lead]}           # in place of crm_upsert_contact
+agents: {document_intake: {tools: [search_documents, read_document, crm_sandbox_upsert]}}
+connectors:
+  crm_sandbox_upsert: {secret: HUBSPOT_TOKEN_LAKESHORE, eval_secret: HUBSPOT_TOKEN_LAKESHORE_EVAL}
+```
+
+`agentplatform tool promote <name> --reviewer <id>` moves a connector to stable only if its
+contract tests pass, a live client uses it with no leaks in its latest evals, its module docstring
+has a README section, and the reviewer isn't the owner. Every review goes on an append-only record
+shown on `/fde/catalog`. See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
+docstring.
+
 ## How it's put together
 
 See [docs/architecture.md](docs/architecture.md) for the full picture and
@@ -168,5 +192,4 @@ The client companies in `tenants/` are fictional.
 
 * **Sandboxed execution** for tools that run code, in isolated workers with no network by default.
 * **Enterprise context graph** that goes past documents and contacts to a client's systems and how they connect.
-* **A real CRM connector** in place of the mock one, plus a review step before a connector is promoted to stable.
 * **Per-client sign-in** through each client's own identity provider (OIDC), in place of demo sign-in.

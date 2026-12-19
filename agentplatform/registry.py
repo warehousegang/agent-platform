@@ -9,7 +9,9 @@ enforces the platform's rules up front, so a tool that breaks them can't be load
   can attack it with another tenant's data automatically.
 
 ``status`` is how field patterns become platform primitives: an FDE ships a connector as
-``experimental`` for one client; once it's proven, the platform team promotes it to ``stable``.
+``experimental`` for one client; once it's proven, the platform team promotes it to ``stable``
+with ``agentplatform tool promote``. Promotion is a durable, append-only record in the database
+(see promotion.py), not an edit to this field, so code can only declare a connector experimental.
 """
 
 from __future__ import annotations
@@ -52,6 +54,8 @@ class Tool:
     owner: str = "platform"
     status: Literal["experimental", "stable"] = "stable"
     contract_args: Callable[[ContractContext], dict] | None = field(default=None, compare=False)
+    # Connectors that call a client system: the required prefix of the per-client secret's name.
+    secret_prefix: str | None = None
 
     def spec(self) -> dict:
         return {"name": self.name, "description": self.description,
@@ -78,6 +82,8 @@ def check_tool(tool: Tool) -> list[str]:
         problems.append("a tool that writes needs a deterministic validator")
     if tool.contract_args is None:
         problems.append("contract_args is required so the contract harness can test it")
+    if tool.status == "stable" and tool.owner != "platform":
+        problems.append("only `agentplatform tool promote` makes a connector stable; declare it experimental")
     if not tool.description.strip():
         problems.append("description is required (the model reads it)")
     return problems

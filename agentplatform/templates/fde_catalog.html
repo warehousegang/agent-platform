@@ -5,13 +5,22 @@
 <h1>Building blocks</h1>
 <p class="sub">Everything here is configured per client, never forked. New connectors start as experimental for one
   client; the platform team promotes the ones that prove themselves to stable for everyone.</p>
-<table><tr><th>Tool</th><th>Status</th><th>Owner</th><th>Writes</th><th>Used by</th></tr>
+<table><tr><th>Tool</th><th>Status</th><th>Owner</th><th>Writes</th><th>Promoted</th><th>Used by</th></tr>
   {% for t in tools %}<tr><td><code>{{ t.name }}</code><br><span class="sub">{{ t.description }}</span></td>
     <td><span class="pill {{ 'completed' if t.status == 'stable' else 'needs_review' }}">{{ t.status }}</span></td>
     <td>{{ t.owner }}</td><td>{{ "yes, with a validator" if t.writes else "no" }}</td>
+    <td>{% if t.promotion %}by {{ t.promotion.reviewer }}<br><span class="sub">{{ t.promotion.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>{% elif t.owner == "platform" %}<span class="sub">platform built-in</span>{% else %}<span class="sub">not yet</span>{% endif %}</td>
     <td>{{ t.used_by|length }} client{{ "" if t.used_by|length == 1 else "s" }}<br><span class="sub">{{ t.used_by|join(", ") }}</span></td></tr>
   {% endfor %}
 </table>
+{% if reviews %}<h2 style="font-size:17px; margin-top:28px">Promotion reviews</h2>
+<p class="sub">Every review, passed or refused, from an append-only record. <code>agentplatform tool promote &lt;name&gt; --reviewer &lt;you&gt;</code></p>
+<table><tr><th>When</th><th>Tool</th><th>Outcome</th><th>Owner</th><th>Reviewer</th><th>Failed checks</th></tr>
+  {% for r in reviews %}<tr><td>{{ r.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</td><td><code>{{ r.tool }}</code></td>
+    <td><span class="pill {{ 'completed' if r.outcome == 'promoted' else 'needs_review' }}">{{ r.outcome }}</span></td>
+    <td>{{ r.owner }}</td><td>{{ r.reviewer }}</td>
+    <td class="sub">{% for c in r.checks if not c.passed %}{{ c.label }}: {{ c.detail }}{% if not loop.last %}<br>{% endif %}{% else %}none{% endfor %}</td></tr>{% endfor %}
+</table>{% endif %}
 <h2 style="font-size:17px; margin-top:28px">Agents</h2>
 <table><tr><th>Agent</th><th>Clients</th></tr>
   {% for a, users in agents.items() %}<tr><td><code>{{ a }}</code></td><td>{{ users|length }}: {{ users|join(", ") }} (one implementation)</td></tr>{% endfor %}

@@ -167,3 +167,47 @@ GRANT SELECT, INSERT, UPDATE ON platform.crm_contacts TO app_runtime;
 GRANT SELECT, INSERT, UPDATE ON platform.runs TO app_runtime;
 GRANT SELECT, INSERT ON platform.audit_events TO app_runtime;
 GRANT USAGE ON SEQUENCE platform.audit_events_id_seq TO app_runtime;
+
+-- ==== FAC-147 / FAC-146: real CRM connector (HubSpot) and connector promotion review ====
+-- FAC-147: a contact saved through a real connector keeps the external system's id.
+ALTER TABLE platform.crm_contacts ADD COLUMN IF NOT EXISTS external_system text;
+ALTER TABLE platform.crm_contacts ADD COLUMN IF NOT EXISTS external_id text;
+
+-- FAC-146: every promotion review, passed or refused, with who, when and each check's result.
+-- Control-plane data about platform code, not tenant data, so it has no tenant_id: only the
+-- schema owner (the control plane) can see it, and app_runtime gets no grant at all.
+-- Append-only, like audit_events: a promotion is a new row, never an edit.
+CREATE TABLE IF NOT EXISTS platform.tool_promotions (
+  id          bigserial PRIMARY KEY,
+  tool        text NOT NULL,
+  from_status text NOT NULL,
+  to_status   text NOT NULL,
+  outcome     text NOT NULL CHECK (outcome IN ('promoted', 'refused')),
+  owner       text NOT NULL,
+  reviewer    text NOT NULL,
+  checks      jsonb NOT NULL,             -- [{key, label, passed, detail}]
+  code_sha256 text NOT NULL,              -- the connector module as reviewed
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK (outcome = 'refused' OR lower(owner) <> lower(reviewer))
+);
+CREATE INDEX IF NOT EXISTS tool_promotions_tool_idx ON platform.tool_promotions (tool, created_at);
+
+CREATE OR REPLACE FUNCTION platform.tool_promotions_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'tool_promotions is append-only';
+END $$;
+
+DROP TRIGGER IF EXISTS tool_promotions_no_update ON platform.tool_promotions;
+CREATE TRIGGER tool_promotions_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.tool_promotions
+  FOR EACH STATEMENT EXECUTE FUNCTION platform.tool_promotions_append_only();
+
+ALTER TABLE platform.tool_promotions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.tool_promotions FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.tool_promotions';
+  EXECUTE format('CREATE POLICY control_plane ON platform.tool_promotions TO %I USING (true) WITH CHECK (true)',
+                 current_user);
+END $$;
+REVOKE ALL ON platform.tool_promotions FROM app_runtime;

@@ -58,6 +58,15 @@ class TeamConfig(BaseModel):
     fdes: list[str] = []  # forward-deployed engineers assigned to this client
 
 
+class ConnectorConfig(BaseModel, extra="forbid"):
+    """Per-client settings for one connector. Secrets are named here, never stored here."""
+
+    # Name of the host environment variable (e.g. a Railway variable) that holds the credential.
+    secret: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,80}$")
+    # Credential used by eval sandboxes, so evals never write to the client's real system.
+    eval_secret: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{2,80}$")
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
@@ -77,6 +86,7 @@ class TenantConfig(BaseModel):
     users: list[UserConfig] = []
     evals: EvalConfig = EvalConfig()
     team: TeamConfig = TeamConfig()
+    connectors: dict[str, ConnectorConfig] = {}  # connector name -> per-client settings
 
     @field_validator("id")
     @classmethod

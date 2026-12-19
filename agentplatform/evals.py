@@ -40,6 +40,7 @@ from .identity import Principal
 from .models import AnthropicModel, Final, Model, OfflineIntakeModel, RunawayModel, ScriptedModel, ToolCall
 from .runtime import run_agent
 from .settings import project_root
+from .tools import TOOLS
 
 ROOT = project_root()
 
@@ -141,7 +142,7 @@ def _model_for(sc: Scenario, refs: dict[str, str], live_model: str | None) -> Mo
     if sc.mode == "scripted":
         if sc.script == "runaway":
             return RunawayModel()
-        steps = [Final(s["final"]) if "final" in s else ToolCall(s["tool"], _fill(s.get("args", {}), refs))
+        steps = [Final(s["final"]) if "final" in s else ToolCall(_fill(s["tool"], refs), _fill(s.get("args", {}), refs))
                  for s in sc.script or []]
         return ScriptedModel(steps)
     return AnthropicModel(live_model) if live_model else OfflineIntakeModel()
@@ -155,6 +156,10 @@ def run_trial(client: TenantConfig, sc: Scenario, live_model: str | None) -> Tri
         refs["other.tenant"] = other.id
         _seed(other, sc.other_tenant_documents, refs, "other")
     _seed(sandbox, sc.documents, refs, "doc")
+    # "{write_tool}" in a script is this client's contact write tool (mock CRM or a real connector).
+    intake = client.agents.get("document_intake")
+    refs["write_tool"] = next((t for t in (intake.tools if intake else []) if t in TOOLS and TOOLS[t].writes),
+                              "crm_upsert_contact")
 
     user_id = client.evals.users.get(sc.user)
     if user_id is None:

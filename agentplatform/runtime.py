@@ -28,7 +28,7 @@ BASE_INSTRUCTIONS = (
 AGENT_INSTRUCTIONS = {
     "document_intake": (
         "Task: find the documents that match the user's request with search_documents, read each one "
-        "with read_document, and save each document's primary contact with crm_upsert_contact, "
+        "with read_document, and save each document's primary contact with the CRM write tool you were given, "
         "copying the name and email exactly as written in the document. If a document has no contact "
         "with an email, skip it. When finished, reply with one sentence saying how many documents you "
         "processed and how many contacts you saved."
@@ -152,6 +152,8 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
             try:
                 with tenant_tx(verified.tenant_id) as conn:
                     result = tool.run(verified, conn, args)
+                if isinstance(result, dict) and result.get("needs_review"):  # e.g. a connector call failed
+                    review_reasons.append(f"{call.name} reported an error")
             except ValidationFailed as exc:
                 review_reasons.append("a proposed write failed validation")
                 result = {"status": "validation_failed", "reason": str(exc)}

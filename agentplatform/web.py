@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
+from .replay import ReplayError, replay_run
 from .reviews import ReviewError, decide, queue
 from .runtime import run_agent
 from .scoreboard import scoreboard
@@ -166,12 +167,19 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
         raise HTTPException(403, "platform staff do not read client audit trails")
     with tenant_tx(p.tenant_id) as conn:
         trail = load_trail(conn, p, run_id)
+        replay, no_replay = None, None
+        if trail is not None and not trail[0]["content_hidden"]:
+            try:
+                replay = replay_run(conn, p, run_id)
+            except ReplayError as exc:
+                no_replay = str(exc)
     if trail is None:  # another tenant's run looks exactly like a missing one
         raise HTTPException(404, "run not found")
     run, events = trail
     for e in events:
         e["input_text"], e["result_text"] = _short(e["input"]), _short(e["result"])
-    return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events})
+    return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events,
+                                                            "replay": replay, "no_replay": no_replay})
 
 
 @router.get("/reviews", response_class=HTMLResponse)

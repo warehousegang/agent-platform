@@ -34,6 +34,7 @@
 6. Writes pass a deterministic validator first (for example, the email must appear in the
    source document). If validation fails, nothing is written and the run is flagged.
 7. An audit event records user, agent, tool, decision, reason, input, result, tokens and cost.
+   It also records what was known and proposed, so the run can be replayed (ADR 0014).
 
 ## Defense in depth for tenancy
 

@@ -24,4 +24,22 @@
   {% endfor %}
 </table>
 <p class="note">Append-only: these rows can't be edited or deleted, even by the database owner.</p>
+{% if replay or no_replay %}
+<h2 style="margin-top:32px">Replay</h2>
+<p class="sub">Works the run out again from its log, through the same code. No model or tool is called and nothing is saved.</p>
+{% if no_replay %}<p class="note">{{ no_replay|capitalize }}.</p>{% else %}
+<table>
+  <tr><th>Rules</th><th>Result</th><th>First difference</th></tr>
+  {% for label, r in (("As they were", replay.recorded), ("As they are today", replay.today)) %}
+  <tr>
+    <td>{{ label }}</td>
+    <td><span class="pill {{ "allow" if r.same else "deny" }}">{{ "same" if r.same else "different" }}</span></td>
+    <td>{% if r.same %}None. {{ r.steps }} steps, ends {{ r.status }}.{% else %}{% if r.step %}Step {{ r.step }}: {% endif %}{{ r.difference }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+<p class="note">{% if replay.today.instructions_changed %}The agent's instructions have changed since, so a real model might also propose different steps today. {% endif %}A replay
+  stops at the first difference, because what the model would have done next isn't known.</p>
+{% endif %}
+{% endif %}
 {% endblock %}

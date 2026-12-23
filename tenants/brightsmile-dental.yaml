@@ -13,6 +13,8 @@ budgets:
   max_wall_seconds: 30
 value:
   minutes_saved_per_document: 8
+  minutes_per_review: 5
+  baseline_source: "invented for this fictional client, not measured"
 roles:
   ingest_documents: [office_admin]
   search_documents: [office_admin, procurement]

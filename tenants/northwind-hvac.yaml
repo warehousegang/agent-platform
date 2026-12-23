@@ -13,6 +13,8 @@ budgets:
   max_wall_seconds: 30
 value:
   minutes_saved_per_document: 12   # dealer application keyed into CRM by hand today
+  minutes_per_review: 5
+  baseline_source: "invented for this fictional client, not measured"
 roles:
   ingest_documents: [ops_manager]
   search_documents: [ops_manager, counter_staff]

@@ -348,3 +348,11 @@ BEGIN
 END $$;
 GRANT SELECT, INSERT ON platform.run_reviews TO app_runtime;
 GRANT USAGE ON SEQUENCE platform.run_reviews_id_seq TO app_runtime;
+
+-- ==== FAC-162: value scoreboard (ADR 0012) ====
+-- Which model a run used. 'offline' is a stand-in whose token costs are simulated; NULL is a run from
+-- before this was recorded, and counts as simulated so an old run is never presented as measured.
+ALTER TABLE platform.runs ADD COLUMN IF NOT EXISTS model text;
+-- Time the reviewer says they spent. NULL means they didn't say, and the client's assumption is used.
+ALTER TABLE platform.run_reviews ADD COLUMN IF NOT EXISTS minutes numeric(5,1)
+  CHECK (minutes > 0 AND minutes <= 480);

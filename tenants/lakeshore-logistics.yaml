@@ -12,7 +12,9 @@ budgets:
   max_cost_usd_per_run: 0.05
   max_wall_seconds: 30
 value:
-  minutes_saved_per_document: 15   # agreed with the client: carrier packets keyed by hand today
+  minutes_saved_per_document: 15   # carrier packets keyed by hand today
+  minutes_per_review: 5
+  baseline_source: "invented for this fictional client, not measured"
 roles:
   ingest_documents: [ops_lead]
   search_documents: [ops_lead, staff]

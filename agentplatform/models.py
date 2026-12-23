@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 
 
 @dataclass
@@ -35,7 +35,12 @@ class ModelStep:
     output_tokens: int
 
 
+OFFLINE = "offline"  # recorded on runs whose model is a stand-in, so their token costs are simulated
+
+
 class Model(Protocol):
+    name: str  # recorded on the run
+
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep: ...
 
 
@@ -46,6 +51,7 @@ def estimate_tokens(obj: Any) -> int:
 
 @dataclass
 class ScriptedModel:
+    name: ClassVar[str] = OFFLINE
     steps: list[ToolCall | Final]
     tokens_per_step: int = 200
     _i: int = field(default=0, init=False)
@@ -59,6 +65,8 @@ class ScriptedModel:
 class RunawayModel:
     """Never stops calling tools. Used to prove budgets end a run."""
 
+    name = OFFLINE
+
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
         return ModelStep(ToolCall("search_documents", {"query": "invoice"}), 1500, 100)
 
@@ -68,6 +76,8 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 class OfflineIntakeModel:
     """search -> read each new document -> extract a contact -> upsert -> summarize."""
+
+    name = OFFLINE
 
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
         in_tokens = estimate_tokens(messages)

@@ -112,8 +112,8 @@ def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
         raise HTTPException(403, "platform admin only")
     with control_plane_tx() as conn:
         rows = scoreboard(conn)
-    keys = ("runs", "documents_processed", "minutes_saved", "blocked_actions", "cost_usd")
-    totals = {k: sum(r[k] for r in rows) for k in keys}
+    totals = {k: sum(r[k] for r in rows) for k in ("runs", "documents_processed", "net_minutes_saved",
+                                                   "errors_caught", "cost_usd")}
     return templates.TemplateResponse(request, "admin.html", {"who": _who(p), "rows": rows, "totals": totals})
 
 
@@ -178,7 +178,7 @@ def reviews_page(request: Request, ap_session: str | None = Cookie(default=None)
 
 @router.post("/reviews/{run_id}")
 def review_run(run_id: str, decision: str = Form(...), note: str = Form(""),
-               ap_session: str | None = Cookie(default=None)):
+               minutes: str = Form(""), ap_session: str | None = Cookie(default=None)):
     if demo_mode():
         raise HTTPException(403, "the public demo is read-only")
     p = _page_principal(ap_session)
@@ -188,7 +188,7 @@ def review_run(run_id: str, decision: str = Form(...), note: str = Form(""),
         raise HTTPException(403, "platform staff do not review client runs")
     try:
         with tenant_tx(p.tenant_id) as conn:
-            decide(conn, p, run_id, decision, note)
+            decide(conn, p, run_id, decision, note, minutes)
     except ReviewError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
     return RedirectResponse("/reviews", status_code=303)

@@ -34,6 +34,8 @@ budgets:
   max_wall_seconds: 30
 value:
   minutes_saved_per_document: 10   # agree this with the client; it drives the value scoreboard
+  minutes_per_review: 5            # used when a reviewer gives no time, or a flagged run is still waiting
+  baseline_source: "placeholder, not yet agreed with the client"   # shown on the scoreboard; say how you got these
 roles:
   ingest_documents: [ops_lead]
   search_documents: [ops_lead, staff]

@@ -49,6 +49,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | The audit log is append-only, even for the schema owner | `test_audit_is_append_only_even_for_owner` |
 
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
+| Hours saved are net of review time, and every figure says whether it's measured, entered, assumed or simulated | `tests/test_value.py`, [ADR 0012](docs/adr/0012-value-scoreboard.md) |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |

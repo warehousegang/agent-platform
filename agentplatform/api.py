@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, verify_user_token
 from .models import build_model
+from .replay import ReplayError, replay_run
 from .runtime import AgentNotAllowed, load_tenant_config, run_agent
 from .scoreboard import scoreboard
 from .trails import load_trail
@@ -105,6 +106,16 @@ def run_audit(run_id: str, p: Principal = Depends(tenant_principal)) -> list[dic
     if trail is None:  # another tenant's run looks exactly like a missing one
         raise HTTPException(404, "run not found")
     return trail[1]
+
+
+@app.get("/v1/runs/{run_id}/replay")
+def run_replay(run_id: str, p: Principal = Depends(tenant_principal)) -> dict:
+    """Replay the run from its log under its own rules and today's. Nothing is called or changed."""
+    with tenant_tx(p.tenant_id) as conn:
+        try:
+            return replay_run(conn, p, run_id)
+        except ReplayError as exc:
+            raise HTTPException(exc.status, str(exc)) from None
 
 
 @app.get("/v1/scoreboard")

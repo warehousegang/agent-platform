@@ -3,12 +3,16 @@
 For each step: ask the model, charge the budget, and if the model wants a tool, get a policy
 decision, run the tool inside the tenant's transaction, and write an audit event. The run
 stops when the model finishes, a budget is exceeded, or the step limit is reached.
+
+``drive`` is that loop with everything outside it passed in. ``run_agent`` gives it the real model,
+tools, clock and audit log; ``replay`` gives it what the log recorded, so both follow the same code.
 """
 
 from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -40,8 +44,25 @@ AGENT_INSTRUCTIONS = {
 }
 
 
+# The parts of a client's config that decide what a run may do. Recorded with each run (ADR 0014).
+RULES = {"id", "name", "model", "budgets", "roles", "agents"}
+
+
 class AgentNotAllowed(Exception):
     pass
+
+
+@dataclass
+class Outcome:
+    """What the loop reached."""
+
+    status: str
+    stop_reason: str | None
+    output: str | None
+    steps: int
+    tokens: int
+    cost: Decimal
+    blocked: int
 
 
 @dataclass
@@ -60,20 +81,111 @@ class RunResult:
 def load_tenant_config(tenant_id: str) -> TenantConfig:
     """The data plane reads the config the control plane pushed, through RLS."""
     with tenant_tx(tenant_id) as conn:
-        row = conn.execute("SELECT config FROM platform.tenants WHERE id = %s", (tenant_id,)).fetchone()
-    if row is None:
+        cfg = read_tenant_config(conn, tenant_id)
+    if cfg is None:
         raise AgentNotAllowed(f"unknown tenant '{tenant_id}'")
-    return TenantConfig.model_validate({**row["config"], "users": []})
+    return cfg
+
+
+def read_tenant_config(conn, tenant_id: str) -> TenantConfig | None:
+    row = conn.execute("SELECT config FROM platform.tenants WHERE id = %s", (tenant_id,)).fetchone()
+    return TenantConfig.model_validate({**row["config"], "users": []}) if row else None
+
+
+def system_prompt(cfg: TenantConfig, agent: str) -> str:
+    parts = [BASE_INSTRUCTIONS, AGENT_INSTRUCTIONS.get(agent, ""), cfg.agents[agent].instructions_extra]
+    return " ".join(p for p in parts if p)
 
 
 def _audit(tenant_id: str, **event) -> None:
-    for key in ("input", "result"):
+    for key in ("input", "result", "context"):
         if event.get(key) is not None:
             event[key] = json.dumps(event[key], default=str)
     cols = ", ".join(event)
     vals = ", ".join(["%s"] * len(event))
     with tenant_tx(tenant_id) as conn:
         conn.execute(f"INSERT INTO platform.audit_events ({cols}) VALUES ({vals})", list(event.values()))
+
+
+def drive(cfg: TenantConfig, *, system: str, task: str, tools: list[dict], model: Model,
+          decide: Callable[[ToolCall], policy.Decision], execute: Callable[[ToolCall], sandbox.Outcome],
+          record: Callable[..., None], elapsed: Callable[[], float]) -> Outcome:
+    """The loop: propose, charge the budget, decide, run, record. It touches nothing it isn't given."""
+    b = cfg.budgets
+    price_in = Decimal(str(cfg.model.usd_per_mtok_input)) / 1_000_000
+    price_out = Decimal(str(cfg.model.usd_per_mtok_output)) / 1_000_000
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": task}]
+    tokens, cost, steps, blocked = 0, Decimal(0), 0, 0
+    status, stop_reason, output = "running", None, None
+    review_reasons: list[str] = []
+
+    while status == "running":
+        if steps >= b.max_steps:
+            status, stop_reason = "stopped_budget", f"step limit {b.max_steps} reached"
+            break
+        if elapsed() > b.max_wall_seconds:
+            status, stop_reason = "stopped_budget", f"wall-clock limit {b.max_wall_seconds}s reached"
+            break
+
+        try:
+            step = model.step(messages, tools)
+        except ModelError as exc:
+            status, stop_reason = "failed", f"model error: {exc}"[:500]
+            break
+        steps += 1
+        step_tokens = step.input_tokens + step.output_tokens
+        step_cost = price_in * step.input_tokens + price_out * step.output_tokens
+        tokens += step_tokens
+        cost += step_cost
+        # What the model proposed is recorded before anything is decided, so a run that stops here keeps it.
+        proposed = ({"final": step.action.text} if isinstance(step.action, Final)
+                    else {"tool": step.action.name, "args": step.action.args})
+        record(event_type="model_step", tokens=step_tokens, cost_usd=step_cost,
+               context={"proposed": proposed, "input_tokens": step.input_tokens, "output_tokens": step.output_tokens})
+
+        if tokens > b.max_tokens_per_run:
+            status, stop_reason = "stopped_budget", f"token budget {b.max_tokens_per_run} exceeded"
+            break
+        if cost > Decimal(str(b.max_cost_usd_per_run)):
+            status, stop_reason = "stopped_budget", f"cost budget ${b.max_cost_usd_per_run} exceeded"
+            break
+
+        if isinstance(step.action, Final):
+            output = step.action.text
+            status = "needs_review" if review_reasons else "completed"
+            stop_reason = "; ".join(dict.fromkeys(review_reasons)) or None
+            break
+
+        call: ToolCall = step.action
+        decision = decide(call)
+        outcome_kind = "denied"
+        if not decision.allow:
+            blocked += 1
+            result = {"status": "denied", "reason": decision.reason}
+            if decision.security:
+                review_reasons.append("agent tried to set tenant or identity")
+        else:
+            try:
+                outcome = execute(call)
+                result = outcome.result
+                outcome_kind = "blocked" if outcome.blocked else "returned"
+                if outcome.blocked:
+                    review_reasons.append("a tool tried a blocked action in the sandbox")
+                if isinstance(result, dict) and result.get("needs_review"):  # e.g. a connector call failed
+                    review_reasons.append(f"{call.name} reported an error")
+            except ValidationFailed as exc:
+                review_reasons.append("a proposed write failed validation")
+                result, outcome_kind = {"status": "validation_failed", "reason": str(exc)}, "validation_failed"
+            except sandbox.ToolStopped as exc:  # hung, out of memory, or refused by the worker
+                result, outcome_kind = {"status": "stopped", "reason": str(exc)}, "stopped"
+                status, stop_reason = "failed", f"tool '{call.name}' {exc}"[:500]
+        record(event_type="tool_call", tool=call.name,
+               decision="allow" if decision.allow else "deny", reason=decision.reason,
+               input=call.args, result=result, context={"outcome": outcome_kind})
+        messages.append({"role": "tool", "tool": call.name, "args": call.args, "content": result})
+
+    return Outcome(status, stop_reason, output, steps, tokens, cost, blocked)
 
 
 def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunResult:
@@ -91,93 +203,44 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
     roles = frozenset(user["roles"])
     principal = Principal(principal.user_id, principal.tenant_id, roles & principal.roles)
     cred = mint_run_credential(principal, set(agent_cfg.tools))
-    b = cfg.budgets
-    price_in = Decimal(str(cfg.model.usd_per_mtok_input)) / 1_000_000
-    price_out = Decimal(str(cfg.model.usd_per_mtok_output)) / 1_000_000
+    system = system_prompt(cfg, agent)
+    tool_specs = [TOOLS[t].spec() for t in agent_cfg.tools if t in TOOLS]
 
     with tenant_tx(cfg.id) as conn:
         conn.execute("INSERT INTO platform.runs (id, user_id, agent, status, roles, model) "
                      "VALUES (%s, %s, %s, 'running', %s, %s)",
                      (cred.run_id, principal.user_id, agent, sorted(principal.roles), getattr(model, "name", None)))
-    common = {"run_id": cred.run_id, "user_id": principal.user_id, "agent": agent}
-    _audit(cfg.id, event_type="run_started", input={"task": task}, **common)
 
-    parts = [BASE_INSTRUCTIONS, AGENT_INSTRUCTIONS.get(agent, ""), agent_cfg.instructions_extra]
-    system = " ".join(p for p in parts if p)
-    messages = [{"role": "system", "content": system},
-                {"role": "user", "content": task}]
-    tool_specs = [TOOLS[t].spec() for t in agent_cfg.tools if t in TOOLS]
+    def record(**event) -> None:
+        _audit(cfg.id, run_id=cred.run_id, user_id=principal.user_id, agent=agent, **event)
+
+    record(event_type="run_started", input={"task": task},
+           context={"system": system, "tools": tool_specs, "rules": cfg.model_dump(mode="json", include=RULES)})
+
     started = time.monotonic()
-    tokens, cost, steps, blocked = 0, Decimal(0), 0, 0
-    status, stop_reason, output = "running", None, None
-    review_reasons: list[str] = []
+    clock: list[float] = []  # every reading the loop acted on, so a replay sees the same times
 
-    while status == "running":
-        if steps >= b.max_steps:
-            status, stop_reason = "stopped_budget", f"step limit {b.max_steps} reached"
-            break
-        if time.monotonic() - started > b.max_wall_seconds:
-            status, stop_reason = "stopped_budget", f"wall-clock limit {b.max_wall_seconds}s reached"
-            break
+    def elapsed() -> float:
+        clock.append(time.monotonic() - started)
+        return clock[-1]
 
-        try:
-            step = model.step(messages, tool_specs)
-        except ModelError as exc:
-            status, stop_reason = "failed", f"model error: {exc}"[:500]
-            break
-        steps += 1
-        step_tokens = step.input_tokens + step.output_tokens
-        step_cost = price_in * step.input_tokens + price_out * step.output_tokens
-        tokens += step_tokens
-        cost += step_cost
-        _audit(cfg.id, event_type="model_step", tokens=step_tokens, cost_usd=step_cost, **common)
+    def decide(call: ToolCall) -> policy.Decision:
+        return policy.decide(verify_run_credential(cred.token), cfg, agent, call.name, call.args)
 
-        if tokens > b.max_tokens_per_run:
-            status, stop_reason = "stopped_budget", f"token budget {b.max_tokens_per_run} exceeded"
-            break
-        if cost > Decimal(str(b.max_cost_usd_per_run)):
-            status, stop_reason = "stopped_budget", f"cost budget ${b.max_cost_usd_per_run} exceeded"
-            break
+    def execute(call: ToolCall) -> sandbox.Outcome:
+        return sandbox.run_tool(verify_run_credential(cred.token), call.name, call.args,
+                                sandbox.Limits.from_budgets(cfg.budgets))
 
-        if isinstance(step.action, Final):
-            output = step.action.text
-            status = "needs_review" if review_reasons else "completed"
-            stop_reason = "; ".join(dict.fromkeys(review_reasons)) or None
-            break
-
-        call: ToolCall = step.action
-        verified = verify_run_credential(cred.token)
-        decision = policy.decide(verified, cfg, agent, call.name, call.args)
-        if not decision.allow:
-            blocked += 1
-            result = {"status": "denied", "reason": decision.reason}
-            if decision.security:
-                review_reasons.append("agent tried to set tenant or identity")
-        else:
-            try:
-                outcome = sandbox.run_tool(verified, call.name, call.args, sandbox.Limits.from_budgets(b))
-                result = outcome.result
-                if outcome.blocked:
-                    review_reasons.append("a tool tried a blocked action in the sandbox")
-                if isinstance(result, dict) and result.get("needs_review"):  # e.g. a connector call failed
-                    review_reasons.append(f"{call.name} reported an error")
-            except ValidationFailed as exc:
-                review_reasons.append("a proposed write failed validation")
-                result = {"status": "validation_failed", "reason": str(exc)}
-            except sandbox.ToolStopped as exc:  # hung, out of memory, or refused by the worker
-                result = {"status": "stopped", "reason": str(exc)}
-                status, stop_reason = "failed", f"tool '{call.name}' {exc}"[:500]
-        _audit(cfg.id, event_type="tool_call", tool=call.name,
-               decision="allow" if decision.allow else "deny", reason=decision.reason,
-               input=call.args, result=result, **common)
-        messages.append({"role": "tool", "tool": call.name, "args": call.args, "content": result})
+    end = drive(cfg, system=system, task=task, tools=tool_specs, model=model,
+                decide=decide, execute=execute, record=record, elapsed=elapsed)
 
     with tenant_tx(cfg.id) as conn:
         conn.execute(
             """UPDATE platform.runs SET status = %s, stop_reason = %s, tokens_used = %s,
                       cost_usd = %s, ended_at = now() WHERE id = %s""",
-            (status, stop_reason, tokens, cost, cred.run_id))
-    _audit(cfg.id, event_type="run_ended", reason=stop_reason,
-           result={"status": status, "output": output}, **common)
+            (end.status, end.stop_reason, end.tokens, end.cost, cred.run_id))
+    record(event_type="run_ended", reason=end.stop_reason,
+           result={"status": end.status, "output": end.output}, context={"clock": clock})
 
-    return RunResult(cred.run_id, status, stop_reason, output, steps, tokens, float(cost), blocked)
+    return RunResult(cred.run_id, end.status, end.stop_reason, end.output, end.steps, end.tokens,
+                     float(end.cost), end.blocked)

@@ -101,7 +101,10 @@ def decide(conn, p: Principal, run_id: str, decision: str, note: str, minutes: s
         raise ReviewError(409, "this run has already been reviewed")
     # The audit log's own ``decision`` column means policy allow/deny and feeds the scoreboard, so the
     # reviewer's decision goes in ``result``.
+    # ``context`` is what the reviewer had to go on: their roles, and the run's log up to that event.
+    seen = conn.execute("SELECT max(id) AS id FROM platform.audit_events WHERE run_id = %s", (rid,)).fetchone()["id"]
     conn.execute(
-        """INSERT INTO platform.audit_events (run_id, user_id, agent, event_type, reason, result)
-           VALUES (%s, %s, %s, 'run_reviewed', %s, %s)""",
-        (rid, p.user_id, run["agent"], note, json.dumps({"review": decision} | ({"minutes": spent} if spent else {}))))
+        """INSERT INTO platform.audit_events (run_id, user_id, agent, event_type, reason, result, context)
+           VALUES (%s, %s, %s, 'run_reviewed', %s, %s, %s)""",
+        (rid, p.user_id, run["agent"], note, json.dumps({"review": decision} | ({"minutes": spent} if spent else {})),
+         json.dumps({"roles": sorted(viewer), "last_event_seen": seen})))

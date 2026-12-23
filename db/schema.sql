@@ -356,3 +356,9 @@ ALTER TABLE platform.runs ADD COLUMN IF NOT EXISTS model text;
 -- Time the reviewer says they spent. NULL means they didn't say, and the client's assumption is used.
 ALTER TABLE platform.run_reviews ADD COLUMN IF NOT EXISTS minutes numeric(5,1)
   CHECK (minutes > 0 AND minutes <= 480);
+
+-- ==== FAC-166: replayable event log (ADR 0014) ====
+-- What was known and proposed at each event, enough to replay the run: the rules in force, each proposed
+-- step, how each tool call ended. Never shown as is; replay.py reads it under the run trail's rules.
+-- NULL on events from before this, whose runs can't be replayed.
+ALTER TABLE platform.audit_events ADD COLUMN IF NOT EXISTS context jsonb;

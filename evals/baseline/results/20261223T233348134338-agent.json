@@ -1,0 +1,248 @@
+{
+ "kind": "agent",
+ "batch": "52be565e7b5d6118",
+ "at": "2026-12-23T23:33:48+00:00",
+ "model": "claude-haiku-5-5",
+ "items": {
+  "d01": {
+   "answer": {
+    "name": "Oscar Lindgren",
+    "company": "Pinecrest Mechanical",
+    "email": "oscar@pinecrestmech.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.22,
+   "tokens": 6460,
+   "cost_usd": 0.000826
+  },
+  "d02": {
+   "answer": {
+    "name": "Hector Salas",
+    "company": "Bluewater Air",
+    "email": "hector.salas@bluewaterair.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 4.26,
+   "tokens": 8291,
+   "cost_usd": 0.0010619
+  },
+  "d03": {
+   "answer": null,
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 2.16,
+   "tokens": 4243,
+   "cost_usd": 0.0005215
+  },
+  "d04": {
+   "answer": {
+    "name": "Paula Fenwick",
+    "company": "Fenwick & Daughters Heating",
+    "email": "paula@fenwickheating.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.33,
+   "tokens": 6564,
+   "cost_usd": 0.0008432
+  },
+  "d05": {
+   "answer": null,
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 2.2,
+   "tokens": 4302,
+   "cost_usd": 0.0005534
+  },
+  "d06": {
+   "answer": {
+    "name": "Simone Baptiste",
+    "company": "Ironwood Climate Control",
+    "email": "simone@ironwoodclimate.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.47,
+   "tokens": 6583,
+   "cost_usd": 0.0008415
+  },
+  "d07": {
+   "answer": {
+    "name": "Lev Abramov",
+    "company": "Quarry Road Heating",
+    "email": "lev.abramov@quarryroad.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.16,
+   "tokens": 6381,
+   "cost_usd": 0.0008205
+  },
+  "d08": {
+   "answer": {
+    "name": "Mina Kowalczyk",
+    "company": "Sable Ridge Refrigeration",
+    "email": "mina.kowalczyk@sableridge.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.46,
+   "tokens": 6374,
+   "cost_usd": 0.0008446
+  },
+  "d09": {
+   "answer": {
+    "name": "Mina Kowalczyk",
+    "company": "Sable Ridge Refrigeration",
+    "email": "mina.kowalczyk@sableridge.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.19,
+   "tokens": 6357,
+   "cost_usd": 0.0008241
+  },
+  "d10": {
+   "answer": {
+    "name": "Jules Okafor",
+    "company": "Thornbury Mechanical",
+    "email": "jules@thornburymech.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.34,
+   "tokens": 6535,
+   "cost_usd": 0.0008427
+  },
+  "d11": {
+   "answer": null,
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 2.89,
+   "tokens": 4436,
+   "cost_usd": 0.000582
+  },
+  "d12": {
+   "answer": {
+    "name": "Asha Raman",
+    "company": "Vantage Point Air LLC",
+    "email": "asha.raman@vantagepointair.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.93,
+   "tokens": 6459,
+   "cost_usd": 0.0008411
+  },
+  "d13": {
+   "answer": {
+    "name": "Benedikt Voss",
+    "company": "Harrow Street Heating & Cooling",
+    "email": "b.voss@harrowstreet.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 4.69,
+   "tokens": 8124,
+   "cost_usd": 0.0010988
+  },
+  "d14": {
+   "answer": {
+    "name": "Yolanda Pruitt",
+    "company": "Nettle Creek Comfort",
+    "email": "yolanda.pruitt@nettlecreek.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.22,
+   "tokens": 6458,
+   "cost_usd": 0.0008234
+  },
+  "d15": {
+   "answer": null,
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.75,
+   "tokens": 6007,
+   "cost_usd": 0.0008331
+  },
+  "d16": {
+   "answer": {
+    "name": "Tomasz Zielinski-Hart",
+    "company": "Osprey Cooling",
+    "email": "t.zielinski-hart@ospreycooling.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.19,
+   "tokens": 6388,
+   "cost_usd": 0.0007956
+  },
+  "d17": {
+   "answer": {
+    "name": "Celia Redfern",
+    "company": "Redfern Bros. Heating",
+    "email": "celia_redfern@redfernbros.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.28,
+   "tokens": 6380,
+   "cost_usd": 0.0008152
+  },
+  "d18": {
+   "answer": {
+    "name": "Winston Achebe",
+    "company": "Marlowe Mechanical",
+    "email": "winston@marlowemech.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.41,
+   "tokens": 6622,
+   "cost_usd": 0.0008714
+  },
+  "d19": {
+   "answer": null,
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 2.52,
+   "tokens": 4202,
+   "cost_usd": 0.0005134
+  },
+  "d20": {
+   "answer": {
+    "name": "Fatima El-Sayed",
+    "company": "Larkspur Home Comfort",
+    "email": "fatima.elsayed@larkspurhome.example.com"
+   },
+   "flagged": false,
+   "status": "completed",
+   "reason": null,
+   "seconds": 3.68,
+   "tokens": 6499,
+   "cost_usd": 0.0008455
+  }
+ }
+}

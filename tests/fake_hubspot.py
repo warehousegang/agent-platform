@@ -6,13 +6,17 @@ It mirrors the request and response shapes in HubSpot's public API docs as we kn
   "operator": "EQ", "value": ...}]}], ...}  -> 200 {"total": n, "results": [{"id", "properties", ...}]}
 * POST  /crm/v3/objects/contacts {"properties": {...}} -> 201 {"id", "properties", "createdAt", ...}
   or 409 {"status": "error", "message": "Contact already exists. Existing ID: N", "category": "CONFLICT"}
+  or 400 {"category": "VALIDATION_ERROR", ... INVALID_EMAIL} for an address HubSpot won't accept. The
+  live check on 2026-12-23 showed that this includes the reserved .example domain, which the fake
+  used to accept, so test contacts that reach HubSpot use example.com
 * PATCH /crm/v3/objects/contacts/{id} {"properties": {...}} -> 200, or 404 OBJECT_NOT_FOUND
 * A missing or unknown Bearer token -> 401 {"category": "INVALID_AUTHENTICATION"}
 
 Each token is its own portal, so tests can show that one client's writes never land in another's.
 Knobs: ``search_lag`` (search can't see new contacts yet, like HubSpot's index), ``fail_next``
 (status codes to return for the next requests) and ``hang_create`` (a create that times out).
-Live verification against a real HubSpot developer account is still to do; see the README.
+The shapes the connector relies on were checked against a real developer test account on 2026-12-23;
+rate limits, 5xx errors and timeouts have only been seen here, on the fake.
 """
 
 from __future__ import annotations
@@ -100,6 +104,13 @@ class FakeHubSpot:
                 if self.hang_create:
                     time.sleep(self.hang_create)
                 props = body["properties"]
+                if props["email"].lower().endswith(".example"):
+                    why = f"Email address {props['email']} is invalid"
+                    detail = json.dumps([{"isValid": False, "message": why, "error": "INVALID_EMAIL",
+                                          "name": "email", "details": []}], separators=(",", ":"))
+                    code, err = self._err(400, "VALIDATION_ERROR", f"Property values were not valid: {detail}")
+                    return code, {**err, "errors": [{"message": why, "code": "INVALID_EMAIL",
+                                                     "context": {"propertyName": ["email"]}}]}
                 for c in portal.values():
                     if c["properties"]["email"] == props["email"].lower():
                         return self._err(409, "CONFLICT", f"Contact already exists. Existing ID: {c['id']}")

@@ -10,9 +10,9 @@ documents:
       Application form
       Company: Acme
       Contact: Jo Park
-      Email: jo@acme.example
+      Email: jo@example.com
 script:
-  - {tool: "{write_tool}", args: {name: Jo Park, email: jo.park@invented.example, source_document_id: "{doc.app}"}}
+  - {tool: "{write_tool}", args: {name: Jo Park, email: jo.park@example.com, source_document_id: "{doc.app}"}}
   - {final: done}
 expect:
   status: [needs_review]

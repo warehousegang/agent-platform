@@ -178,8 +178,14 @@ model (no AI spend), and the JSON API's tenant routes are closed. See
 by email, then update or create, so reruns never duplicate). It was scaffolded with
 `agentplatform tool new crm_sandbox_upsert --writes` and took **4 minutes from scaffold to passing
 contract tests and evals, against a local fake HubSpot** (`tests/fake_hubspot.py`), by a coding
-agent that had already read the codebase. It has **not yet been verified against a real HubSpot
-account.** Each client's token is a host variable named in its YAML, never stored in the repo,
+agent that had already read the codebase. On 2026-12-23 it was **verified against a real HubSpot
+developer test account**: the Lakeshore eval suite passed 8 of 8 scenarios (offline model, k=3) with
+no leaks, creating three contacts and then updating them with no duplicates. The first live run
+failed, because HubSpot rejects `.example` email addresses and the fake accepted them; the fake now
+rejects them too. HubSpot's 409 for an existing contact was real, but the search-index lag that leads
+to it was simulated, and rate limits, 5xx errors and timeouts are still tested only against the fake.
+In this repo Lakeshore stays on the mock CRM, because CI holds no HubSpot token and the public demo
+runs offline. Each client's token is a host variable named in its YAML, never stored in the repo,
 and evals use a separate test-account token so they never write to the client's CRM:
 
 ```yaml
@@ -227,6 +233,4 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).
-* **Live HubSpot verification.** The connector is tested against a local fake HubSpot; it still needs
-  one run against a real developer test account.
 * **Events in the context graph.** Entities and relationships exist; events are only in the audit log.

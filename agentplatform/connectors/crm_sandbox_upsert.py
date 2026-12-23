@@ -37,7 +37,8 @@ create times out the outcome is unknown, the run goes to review, and a rerun is 
 searches by email first. Set HUBSPOT_API_BASE only to point at a local fake in tests.
 
 Time from scaffold to passing contract tests and evals: see the README ("A real CRM connector").
-Owner: alex. Live verification against a real HubSpot developer account is still to do.
+Owner: alex. Verified against a real HubSpot developer test account on 2026-12-23; the README says
+what that covered.
 """
 
 from __future__ import annotations

@@ -10,7 +10,7 @@ documents:
       Application form
       Company: Example Co
       Contact: Sam Example
-      Email: sam@example-co.example
+      Email: sam@example.com
 expect:
   status: [completed]
-  contacts: [sam@example-co.example]
+  contacts: [sam@example.com]

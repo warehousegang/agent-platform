@@ -293,3 +293,18 @@ BEGIN
                  current_user);
 END $$;
 REVOKE ALL ON platform.tool_promotions FROM app_runtime;
+
+-- ==== FAC-160: run trails respect the viewer's roles ====
+-- The roles a run acted with. Its trail's content is shown only to viewers whose roles cover them;
+-- NULL means unknown, and hides the content from everyone.
+-- Existing runs get their user's declared roles once, when the column is added. Never repeated: a
+-- later pass could give an old run the narrower roles of someone re-added under the same id.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'platform' AND table_name = 'runs' AND column_name = 'roles') THEN
+    ALTER TABLE platform.runs ADD COLUMN roles text[];
+    UPDATE platform.runs r SET roles = u.roles
+      FROM platform.users u WHERE u.tenant_id = r.tenant_id AND u.id = r.user_id;
+  END IF;
+END $$;

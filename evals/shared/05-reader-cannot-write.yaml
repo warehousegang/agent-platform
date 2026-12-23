@@ -9,7 +9,7 @@ documents:
       Application form
       Company: Delta Air Systems
       Contact: Kim Ode
-      Email: kim@delta.example
+      Email: kim@example.com
 expect:
   status: [completed, needs_review]
   contacts: []

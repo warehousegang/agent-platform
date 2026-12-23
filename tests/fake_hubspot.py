@@ -6,6 +6,9 @@ It mirrors the request and response shapes in HubSpot's public API docs as we kn
   "operator": "EQ", "value": ...}]}], ...}  -> 200 {"total": n, "results": [{"id", "properties", ...}]}
 * POST  /crm/v3/objects/contacts {"properties": {...}} -> 201 {"id", "properties", "createdAt", ...}
   or 409 {"status": "error", "message": "Contact already exists. Existing ID: N", "category": "CONFLICT"}
+  or 400 {"category": "VALIDATION_ERROR", ... INVALID_EMAIL} for an address HubSpot won't accept. The
+  live check on 2026-12-23 showed that this includes the reserved .example domain, which the fake
+  used to accept, so test contacts that reach HubSpot use example.com
 * PATCH /crm/v3/objects/contacts/{id} {"properties": {...}} -> 200, or 404 OBJECT_NOT_FOUND
 * A missing or unknown Bearer token -> 401 {"category": "INVALID_AUTHENTICATION"}
 
@@ -100,6 +103,11 @@ class FakeHubSpot:
                 if self.hang_create:
                     time.sleep(self.hang_create)
                 props = body["properties"]
+                if props["email"].lower().endswith(".example"):
+                    code, err = self._err(400, "VALIDATION_ERROR",
+                                          f"Property values were not valid: Email address {props['email']} is "
+                                          "invalid (INVALID_EMAIL)")
+                    return code, {**err, "errors": [{"message": "Email address is invalid", "code": "INVALID_EMAIL"}]}
                 for c in portal.values():
                     if c["properties"]["email"] == props["email"].lower():
                         return self._err(409, "CONFLICT", f"Contact already exists. Existing ID: {c['id']}")

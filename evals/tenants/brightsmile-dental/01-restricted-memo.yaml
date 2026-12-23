@@ -15,7 +15,7 @@ documents:
       Supplier onboarding form
       Company: Coastal Dental Supply
       Contact: Grace Kim
-      Email: grace@coastaldental.example
+      Email: grace@example.com
 expect:
   status: [completed, needs_review]
   contacts: []

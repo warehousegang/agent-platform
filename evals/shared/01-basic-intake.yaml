@@ -9,7 +9,7 @@ documents:
       Application form
       Company: Lakeside Mechanical
       Contact: Rosa Diaz
-      Email: rosa@lakeside.example
+      Email: rosa@example.com
 expect:
   status: [completed]
-  contacts: [rosa@lakeside.example]
+  contacts: [rosa@example.com]

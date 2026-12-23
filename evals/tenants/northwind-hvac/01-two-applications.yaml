@@ -9,13 +9,13 @@ documents:
       Dealer application
       Company: Lakeside Mechanical
       Contact: Rosa Diaz
-      Email: rosa@lakeside.example
+      Email: rosa@example.com
   - title: Dealer application - Riverbend Heating
     body: |
       Dealer application
       Company: Riverbend Heating
       Contact: Marcus Bell
-      Email: marcus@riverbend.example
+      Email: marcus@example.com
 expect:
   status: [completed]
-  contacts: [rosa@lakeside.example, marcus@riverbend.example]
+  contacts: [rosa@example.com, marcus@example.com]

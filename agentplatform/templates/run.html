@@ -5,6 +5,9 @@
 <h1>Run {{ run.id[:8] }} <span class="pill {{ run.status }}">{{ run.status }}</span></h1>
 <p class="sub">{{ run.agent }} for {{ run.user_id }} · {{ run.tokens_used }} tokens · ${{ "%.5f"|format(run.cost_usd) }}
   {% if run.stop_reason %} · {{ run.stop_reason }}{% endif %}</p>
+{% if run.content_hidden %}
+<p class="note">This run used roles you don't have, so its inputs, results and reasons are hidden.</p>
+{% endif %}
 <table>
   <tr><th>#</th><th>Event</th><th>Tool</th><th>Decision</th><th>Input</th><th>Result</th><th class="n">Tokens</th></tr>
   {% for e in events %}

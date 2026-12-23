@@ -50,6 +50,15 @@ document the user can't read never takes a result slot, and its existence isn't 
 `read_document` returns the same `not_found` for "doesn't exist", "another tenant's" and "not
 allowed".
 
+## Who can read a run's trail
+
+A run acts with one user's roles, so its trail can hold text that only those roles may read. Each run
+records the roles it used (`runs.roles`). The run page and `GET /v1/runs/<id>/audit` both load it
+through `trails.load_trail`, which shows inputs, results and reasons only to a viewer whose current
+roles cover all of them. Other users of the same client see the run's status and each decision.
+Runs from before this column existed were given their user's declared roles at the upgrade; if that
+user was gone, the content stays hidden from everyone.
+
 ## Status values
 
 `completed` · `needs_review` (a write failed validation, or the agent tried to set tenant or

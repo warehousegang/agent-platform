@@ -24,6 +24,7 @@ from .models import OfflineIntakeModel
 from .runtime import run_agent
 from .scoreboard import scoreboard
 from .settings import demo_mode
+from .trails import hide_run_content, load_trail, viewer_roles
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
@@ -125,9 +126,11 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
     with tenant_tx(p.tenant_id) as conn:
         rows = scoreboard(conn)
         runs = conn.execute(
-            """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, started_at,
+            """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, started_at, roles,
                       extract(epoch FROM ended_at - started_at)::float AS duration_s
                  FROM platform.runs ORDER BY started_at DESC LIMIT 20""").fetchall()
+        viewer = viewer_roles(conn, p)
+        runs = [hide_run_content(r, viewer) for r in runs]
         links = _graph_links(conn, p)
     if not rows:
         raise HTTPException(404, "unknown tenant")
@@ -151,17 +154,10 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
     if p.is_platform_staff:
         raise HTTPException(403, "platform staff do not read client audit trails")
     with tenant_tx(p.tenant_id) as conn:
-        try:
-            run = conn.execute(
-                """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float
-                     FROM platform.runs WHERE id = %s::uuid""", (run_id,)).fetchone()
-        except Exception:  # malformed id
-            run = None
-        if run is None:  # another tenant's run looks exactly like a missing one
-            raise HTTPException(404, "run not found")
-        events = conn.execute(
-            """SELECT event_type, tool, decision, reason, input, result, tokens
-                 FROM platform.audit_events WHERE run_id = %s::uuid ORDER BY id""", (run_id,)).fetchall()
+        trail = load_trail(conn, p, run_id)
+    if trail is None:  # another tenant's run looks exactly like a missing one
+        raise HTTPException(404, "run not found")
+    run, events = trail
     for e in events:
         e["input_text"], e["result_text"] = _short(e["input"]), _short(e["result"])
     return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events})

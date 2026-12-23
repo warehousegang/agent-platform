@@ -10,6 +10,7 @@ from .identity import AuthError, Principal, verify_user_token
 from .models import build_model
 from .runtime import AgentNotAllowed, load_tenant_config, run_agent
 from .scoreboard import scoreboard
+from .trails import load_trail
 
 app = FastAPI(title="Agent platform", version="0.1.0")
 
@@ -100,10 +101,10 @@ def create_run(body: RunIn, p: Principal = Depends(tenant_principal)) -> dict:
 @app.get("/v1/runs/{run_id}/audit")
 def run_audit(run_id: str, p: Principal = Depends(tenant_principal)) -> list[dict]:
     with tenant_tx(p.tenant_id) as conn:
-        return conn.execute(
-            """SELECT id, event_type, tool, decision, reason, input, result, tokens,
-                      cost_usd::float, created_at FROM platform.audit_events
-                WHERE run_id = %s::uuid ORDER BY id""", (run_id,)).fetchall()
+        trail = load_trail(conn, p, run_id)
+    if trail is None:  # another tenant's run looks exactly like a missing one
+        raise HTTPException(404, "run not found")
+    return trail[1]
 
 
 @app.get("/v1/scoreboard")

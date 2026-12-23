@@ -1,0 +1,91 @@
+"""The review queue: a client's own staff look at flagged runs and record a decision (ADR 0011).
+
+A decision is a record, not an action. Approving never runs the blocked tool call, repeats a refused
+write or changes the run's status, so no human click can get past the policy engine or a validator.
+
+Every function takes a ``tenant_tx`` connection, so a client only ever sees its own runs.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+
+from .identity import Principal
+from .trails import covers, hide_run_content, viewer_roles
+
+CAPABILITY = "review_runs"
+DECISIONS = ("approved", "rejected")
+MAX_NOTE = 1000
+
+
+class ReviewError(Exception):
+    """A refused decision, with the HTTP status that describes it."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def is_reviewer(conn, viewer: frozenset[str]) -> bool:
+    row = conn.execute("SELECT config->'roles'->%s AS r FROM platform.tenants", (CAPABILITY,)).fetchone()
+    return bool(viewer & set((row or {}).get("r") or []))
+
+
+def queue(conn, p: Principal, limit: int = 100) -> dict:
+    """Runs waiting for a decision (oldest first) and the latest decisions."""
+    viewer = viewer_roles(conn, p)
+    reviewer = is_reviewer(conn, viewer)
+    waiting = conn.execute(
+        """SELECT r.id::text, r.agent, r.user_id, r.started_at, r.stop_reason, r.roles FROM platform.runs r
+            WHERE r.status = 'needs_review'
+              AND NOT EXISTS (SELECT 1 FROM platform.run_reviews v WHERE v.run_id = r.id)
+            ORDER BY r.started_at LIMIT %s""", (limit,)).fetchall()
+    decided = conn.execute(
+        """SELECT r.id::text, r.agent, r.user_id, r.stop_reason, r.roles,
+                  v.decision, v.reviewer, v.note, v.created_at
+             FROM platform.run_reviews v JOIN platform.runs r ON r.id = v.run_id
+            ORDER BY v.created_at DESC LIMIT 20""").fetchall()
+    waiting = [hide_run_content(r, viewer) for r in waiting]
+    for r in waiting:
+        r["can_decide"] = reviewer and not r["content_hidden"]
+    decided = [_hide_note(hide_run_content(r, viewer)) for r in decided]
+    return {"waiting": waiting, "decided": decided, "reviewer": reviewer}
+
+
+def _hide_note(row: dict) -> dict:
+    return {**row, "note": None} if row["content_hidden"] else row  # a note may quote the run
+
+
+def decide(conn, p: Principal, run_id: str, decision: str, note: str) -> None:
+    """Record one decision and its audit event in the caller's transaction, or raise ReviewError."""
+    note = note.strip()
+    if decision not in DECISIONS:
+        raise ReviewError(400, "choose approve or reject")
+    if not note or len(note) > MAX_NOTE:
+        raise ReviewError(400, f"add a note of 1 to {MAX_NOTE} characters")
+    try:
+        rid = uuid.UUID(run_id)
+    except ValueError:
+        raise ReviewError(404, "run not found") from None
+    run = conn.execute("SELECT status, agent, roles FROM platform.runs WHERE id = %s", (rid,)).fetchone()
+    if run is None:  # another tenant's run looks exactly like a missing one
+        raise ReviewError(404, "run not found")
+    viewer = viewer_roles(conn, p)
+    if not is_reviewer(conn, viewer):
+        raise ReviewError(403, "your role may not review runs")
+    if not covers(viewer, run["roles"]):
+        raise ReviewError(403, "this run used roles you don't have, so you can't review it")
+    if run["status"] != "needs_review":
+        raise ReviewError(409, "this run isn't waiting for review")
+    row = conn.execute(  # the unique key settles a race: the second insert waits, then does nothing
+        """INSERT INTO platform.run_reviews (run_id, decision, note, reviewer) VALUES (%s, %s, %s, %s)
+           ON CONFLICT (tenant_id, run_id) DO NOTHING RETURNING id""", (rid, decision, note, p.user_id)).fetchone()
+    if row is None:
+        raise ReviewError(409, "this run has already been reviewed")
+    # The audit log's own ``decision`` column means policy allow/deny and feeds the scoreboard, so the
+    # reviewer's decision goes in ``result``.
+    conn.execute(
+        """INSERT INTO platform.audit_events (run_id, user_id, agent, event_type, reason, result)
+           VALUES (%s, %s, %s, 'run_reviewed', %s, %s)""",
+        (rid, p.user_id, run["agent"], note, json.dumps({"review": decision})))

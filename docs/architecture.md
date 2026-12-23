@@ -62,4 +62,5 @@ user was gone, the content stays hidden from everyone.
 ## Status values
 
 `completed` · `needs_review` (a write failed validation, or the agent tried to set tenant or
-identity) · `stopped_budget` (step, token, cost or wall-clock limit) · `failed`.
+identity; a person decides it on `/reviews`, which records the decision and leaves the status as
+it is, ADR 0011) · `stopped_budget` (step, token, cost or wall-clock limit) · `failed`.

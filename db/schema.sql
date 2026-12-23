@@ -308,3 +308,43 @@ BEGIN
       FROM platform.users u WHERE u.tenant_id = r.tenant_id AND u.id = r.user_id;
   END IF;
 END $$;
+
+-- ==== FAC-161: review queue (ADR 0011) ====
+-- One decision per flagged run, made by the client's own staff. Append-only. The run is left as it was.
+CREATE UNIQUE INDEX IF NOT EXISTS runs_tenant_id_idx ON platform.runs (tenant_id, id);  -- foreign key target
+
+CREATE TABLE IF NOT EXISTS platform.run_reviews (
+  id         bigserial PRIMARY KEY,
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) DEFAULT platform.current_tenant(),
+  run_id     uuid NOT NULL,
+  decision   text NOT NULL CHECK (decision IN ('approved', 'rejected')),
+  note       text NOT NULL CHECK (length(note) BETWEEN 1 AND 1000),
+  reviewer   text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  -- tenant_id is part of the key because a plain foreign key check bypasses RLS (see relationships)
+  FOREIGN KEY (tenant_id, run_id) REFERENCES platform.runs (tenant_id, id),
+  UNIQUE (tenant_id, run_id)
+);
+
+CREATE OR REPLACE FUNCTION platform.run_reviews_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'run_reviews is append-only';
+END $$;
+
+DROP TRIGGER IF EXISTS run_reviews_no_update ON platform.run_reviews;
+CREATE TRIGGER run_reviews_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.run_reviews
+  FOR EACH STATEMENT EXECUTE FUNCTION platform.run_reviews_append_only();
+
+ALTER TABLE platform.run_reviews ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.run_reviews FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON platform.run_reviews;
+CREATE POLICY tenant_isolation ON platform.run_reviews
+  USING (tenant_id = platform.current_tenant()) WITH CHECK (tenant_id = platform.current_tenant());
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.run_reviews';
+  EXECUTE format('CREATE POLICY control_plane ON platform.run_reviews TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+GRANT SELECT, INSERT ON platform.run_reviews TO app_runtime;
+GRANT USAGE ON SEQUENCE platform.run_reviews_id_seq TO app_runtime;

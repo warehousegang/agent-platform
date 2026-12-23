@@ -39,6 +39,7 @@ roles:
   search_documents: [ops_lead, staff]
   read_document: [ops_lead, staff]
   crm_upsert_contact: [ops_lead]
+  review_runs: [ops_lead]          # may approve or reject flagged runs
 agents:
   document_intake:
     enabled: true
@@ -50,7 +51,7 @@ evals:
 team:
   fdes: [{fde}]
 users:
-  - {{id: ops-lead, email: ops-lead@{id}.example, roles: [ops_lead]}}
+  - {{id: ops-lead, email: ops-lead@{id}.example, roles: [ops_lead, staff]}}   # can review staff's runs
   - {{id: staff-member, email: staff@{id}.example, roles: [staff]}}
 """
 

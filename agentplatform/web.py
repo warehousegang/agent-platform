@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
+from .reviews import ReviewError, decide, queue
 from .runtime import run_agent
 from .scoreboard import scoreboard
 from .settings import demo_mode
@@ -161,6 +162,36 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
     for e in events:
         e["input_text"], e["result_text"] = _short(e["input"]), _short(e["result"])
     return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events})
+
+
+@router.get("/reviews", response_class=HTMLResponse)
+def reviews_page(request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _page_principal(ap_session)
+    if p is None:
+        return RedirectResponse("/login", status_code=303)
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not review client runs")
+    with tenant_tx(p.tenant_id) as conn:
+        q = queue(conn, p)
+    return templates.TemplateResponse(request, "reviews.html", {"who": _who(p), "q": q, "demo": demo_mode()})
+
+
+@router.post("/reviews/{run_id}")
+def review_run(run_id: str, decision: str = Form(...), note: str = Form(""),
+               ap_session: str | None = Cookie(default=None)):
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _page_principal(ap_session)
+    if p is None:
+        return RedirectResponse("/login", status_code=303)
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not review client runs")
+    try:
+        with tenant_tx(p.tenant_id) as conn:
+            decide(conn, p, run_id, decision, note)
+    except ReviewError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return RedirectResponse("/reviews", status_code=303)
 
 
 # ---------------------------------------------------------------------------- public demo

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Review queue · switchyard{% endblock %}
+{% block body %}
+<p><a href="/tenant">← All runs</a></p>
+<h1>Review queue</h1>
+<p class="sub">Runs the platform flagged for a person to look at. A decision is a record: approving never carries out
+  a blocked action or saves a refused write.</p>
+{% if demo %}<p class="note">The public demo is read-only, so decisions are turned off here.</p>
+{% elif not q.reviewer %}<p class="note">Your role can see this queue but can't decide.</p>{% endif %}
+<table>
+  <tr><th>Started (UTC)</th><th>Agent</th><th>User</th><th>Why it was flagged</th><th></th><th>Decision</th></tr>
+  {% for r in q.waiting %}
+  <tr>
+    <td>{{ r.started_at.strftime("%b %d %H:%M:%S") }}</td>
+    <td>{{ r.agent }}</td>
+    <td>{{ r.user_id }}</td>
+    <td>{% if r.content_hidden %}<span class="sub">Hidden: this run used roles you don't have.</span>{% else %}{{ r.stop_reason or "" }}{% endif %}</td>
+    <td><a href="/runs/{{ r.id }}">Audit trail</a></td>
+    <td>{% if r.can_decide and not demo %}
+      <form method="post" action="/reviews/{{ r.id }}" style="background:none; border:0; padding:0">
+        <textarea name="note" aria-label="Note" placeholder="What did you check?" required maxlength="1000" style="min-height:56px"></textarea>
+        <button name="decision" value="approved">Approve</button>
+        <button name="decision" value="rejected" class="btn-ghost">Reject</button>
+      </form>
+      {% else %}<span class="pill needs_review">waiting</span>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="sub">Nothing is waiting for review.</td></tr>
+  {% endfor %}
+</table>
+
+<h2 style="margin-top:32px">Latest decisions</h2>
+<table>
+  <tr><th>Decided (UTC)</th><th>Run</th><th>Run by</th><th>Decision</th><th>Reviewer</th><th>Note</th></tr>
+  {% for r in q.decided %}
+  <tr>
+    <td>{{ r.created_at.strftime("%b %d %H:%M:%S") }}</td>
+    <td><a href="/runs/{{ r.id }}">{{ r.id[:8] }}</a></td>
+    <td>{{ r.user_id }}</td>
+    <td><span class="pill {{ 'allow' if r.decision == 'approved' else 'deny' }}">{{ r.decision }}</span></td>
+    <td>{{ r.reviewer }}{% if r.reviewer == r.user_id %} <span class="sub">(own run)</span>{% endif %}</td>
+    <td>{% if r.content_hidden %}<span class="sub">Hidden</span>{% else %}{{ r.note }}{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="sub">No decisions yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

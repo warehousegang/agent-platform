@@ -6,14 +6,14 @@
 <div class="cards">
   <div class="card"><div class="k">Clients</div><div class="v">{{ rows|length }}</div></div>
   <div class="card"><div class="k">Runs</div><div class="v">{{ totals.runs }}</div></div>
-  <div class="card"><div class="k">Documents processed</div><div class="v">{{ totals.documents_processed }}</div></div>
-  <div class="card"><div class="k">Minutes saved</div><div class="v">{{ "%.0f"|format(totals.minutes_saved) }}</div></div>
-  <div class="card"><div class="k">Blocked actions</div><div class="v">{{ totals.blocked_actions }}</div></div>
+  <div class="card"><div class="k">Documents saved</div><div class="v">{{ totals.documents_processed }}</div></div>
+  <div class="card"><div class="k">Hours saved, net</div><div class="v">{{ "%.1f"|format(totals.net_minutes_saved / 60) }}</div></div>
+  <div class="card"><div class="k">Errors caught</div><div class="v">{{ totals.errors_caught }}</div></div>
   <div class="card"><div class="k">Model spend</div><div class="v">${{ "%.4f"|format(totals.cost_usd) }}</div></div>
 </div>
 <table>
-  <tr><th>Client</th><th class="n">Runs</th><th class="n">Pass rate</th><th class="n">Docs</th><th class="n">Minutes saved</th>
-      <th class="n">Blocked</th><th class="n">Needs review</th><th class="n">Budget stops</th><th class="n">Cost</th>
+  <tr><th>Client</th><th class="n">Runs</th><th class="n">Pass rate</th><th class="n">Docs</th><th class="n">Hours saved, net</th>
+      <th class="n">Errors caught</th><th class="n">Cost per outcome</th><th class="n">Needs review</th><th class="n">Budget stops</th><th class="n">Cost</th>
       <th class="n">Avg latency</th></tr>
   {% for r in rows %}
   <tr>
@@ -21,8 +21,9 @@
     <td class="n">{{ r.runs }}</td>
     <td class="n">{{ "—" if r.pass_rate is none else "%.0f%%"|format(r.pass_rate * 100) }}</td>
     <td class="n">{{ r.documents_processed }}</td>
-    <td class="n">{{ "%.0f"|format(r.minutes_saved) }}</td>
-    <td class="n">{{ r.blocked_actions }}</td>
+    <td class="n">{{ "%.1f"|format(r.net_minutes_saved / 60) }}<br><span class="pill {{ r.basis.net_minutes_saved.kind }}" title="{{ r.basis.net_minutes_saved.detail }}">{{ r.basis.net_minutes_saved.kind }}</span></td>
+    <td class="n">{{ r.errors_caught }}<br><span class="pill {{ r.basis.errors_caught.kind }}" title="{{ r.basis.errors_caught.detail }}">{{ r.basis.errors_caught.kind }}</span></td>
+    <td class="n">{{ "—" if r.cost_per_outcome_usd is none else "$%.4f"|format(r.cost_per_outcome_usd) }}<br><span class="pill {{ r.basis.cost_per_outcome_usd.kind }}" title="{{ r.basis.cost_per_outcome_usd.detail }}">{{ r.basis.cost_per_outcome_usd.kind }}</span></td>
     <td class="n">{{ r.needs_review }}</td>
     <td class="n">{{ r.stopped_budget }}</td>
     <td class="n">${{ "%.4f"|format(r.cost_usd) }}</td>
@@ -30,5 +31,15 @@
   </tr>
   {% endfor %}
 </table>
+<h2 style="margin-top:32px">What the numbers rest on</h2>
+<table>
+  <tr><th>Client</th><th>Hours saved, net</th><th>Review time</th><th>Model cost</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.name }}</td><td>{{ r.basis.net_minutes_saved.detail }}</td><td>{{ r.basis.review_minutes.detail }}</td>
+      <td>{{ r.basis.cost_usd.detail }}</td></tr>
+  {% endfor %}
+</table>
+<p class="note">Measured figures come from the audit log. Assumed ones use minutes from the client's configuration, so
+  they show how the calculation works, not a proven result.</p>
 <p class="note">Platform admins see numbers only. Runs and audit trails are visible to each client's own users.</p>
 {% endblock %}

@@ -43,7 +43,13 @@ class Budgets(BaseModel):
 
 
 class ValueConfig(BaseModel):
-    minutes_saved_per_document: float = 10.0
+    """What the value scoreboard assumes for this client. Shown next to every figure that uses it (ADR 0012)."""
+
+    minutes_saved_per_document: float = Field(default=10.0, ge=0)
+    # Used for a flagged run when the reviewer gave no time, or nobody has reviewed it yet.
+    minutes_per_review: float = Field(default=5.0, ge=0)
+    # Where these minutes came from, in words a reader can judge.
+    baseline_source: str = Field(default="", max_length=200)
 
 
 class AgentConfig(BaseModel):

@@ -17,6 +17,7 @@ from .trails import covers, hide_run_content, viewer_roles
 CAPABILITY = "review_runs"
 DECISIONS = ("approved", "rejected")
 MAX_NOTE = 1000
+MAX_MINUTES = 480
 
 
 class ReviewError(Exception):
@@ -57,13 +58,27 @@ def _hide_note(row: dict) -> dict:
     return {**row, "note": None} if row["content_hidden"] else row  # a note may quote the run
 
 
-def decide(conn, p: Principal, run_id: str, decision: str, note: str) -> None:
+def _minutes(text: str) -> float | None:
+    """Time the reviewer says they spent. Blank is allowed; the scoreboard then uses the client's assumption."""
+    if not text.strip():
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if not 0.1 <= value <= MAX_MINUTES:  # also refuses nan
+        raise ReviewError(400, f"minutes must be a number from 0.1 to {MAX_MINUTES}, or blank")
+    return round(value, 1)
+
+
+def decide(conn, p: Principal, run_id: str, decision: str, note: str, minutes: str = "") -> None:
     """Record one decision and its audit event in the caller's transaction, or raise ReviewError."""
     note = note.strip()
     if decision not in DECISIONS:
         raise ReviewError(400, "choose approve or reject")
     if not note or len(note) > MAX_NOTE:
         raise ReviewError(400, f"add a note of 1 to {MAX_NOTE} characters")
+    spent = _minutes(minutes)
     try:
         rid = uuid.UUID(run_id)
     except ValueError:
@@ -79,8 +94,9 @@ def decide(conn, p: Principal, run_id: str, decision: str, note: str) -> None:
     if run["status"] != "needs_review":
         raise ReviewError(409, "this run isn't waiting for review")
     row = conn.execute(  # the unique key settles a race: the second insert waits, then does nothing
-        """INSERT INTO platform.run_reviews (run_id, decision, note, reviewer) VALUES (%s, %s, %s, %s)
-           ON CONFLICT (tenant_id, run_id) DO NOTHING RETURNING id""", (rid, decision, note, p.user_id)).fetchone()
+        """INSERT INTO platform.run_reviews (run_id, decision, note, reviewer, minutes) VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (tenant_id, run_id) DO NOTHING RETURNING id""",
+        (rid, decision, note, p.user_id, spent)).fetchone()
     if row is None:
         raise ReviewError(409, "this run has already been reviewed")
     # The audit log's own ``decision`` column means policy allow/deny and feeds the scoreboard, so the
@@ -88,4 +104,4 @@ def decide(conn, p: Principal, run_id: str, decision: str, note: str) -> None:
     conn.execute(
         """INSERT INTO platform.audit_events (run_id, user_id, agent, event_type, reason, result)
            VALUES (%s, %s, %s, 'run_reviewed', %s, %s)""",
-        (rid, p.user_id, run["agent"], note, json.dumps({"review": decision})))
+        (rid, p.user_id, run["agent"], note, json.dumps({"review": decision} | ({"minutes": spent} if spent else {}))))

@@ -83,6 +83,9 @@ def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None,
     if cfg.model.provider != "offline" and cfg.budgets.max_tokens_per_run < 20000:
         out.append(Finding("warning", f"token budget {cfg.budgets.max_tokens_per_run} is low for a real model",
                            "live runs resend the whole conversation each step; 30000 is a tested starting point"))
+    if not cfg.value.baseline_source.strip():
+        out.append(Finding("warning", "the value scoreboard's minutes have no stated source",
+                           "set value.baseline_source, e.g. 'timed 20 documents with the client on 2026-12-01'"))
     if cfg.evals.pass_bar < 0.8:
         out.append(Finding("warning", f"pass bar {cfg.evals.pass_bar:.0%} is below 80%",
                            "raise evals.pass_bar unless the client agreed to a lower bar"))

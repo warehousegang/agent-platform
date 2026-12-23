@@ -4,14 +4,19 @@
 <h1>{{ row.name }}</h1>
 <p class="sub">Your company's agent runs. Only your company's data is visible here.
   <a href="/reviews">Review queue</a></p>
-<div class="cards">
-  <div class="card"><div class="k">Runs</div><div class="v">{{ row.runs }}</div></div>
-  <div class="card"><div class="k">Pass rate</div><div class="v">{{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }}</div></div>
-  <div class="card"><div class="k">Documents processed</div><div class="v">{{ row.documents_processed }}</div></div>
-  <div class="card"><div class="k">Minutes saved</div><div class="v">{{ "%.0f"|format(row.minutes_saved) }}</div></div>
-  <div class="card"><div class="k">Blocked actions</div><div class="v">{{ row.blocked_actions }}</div></div>
-  <div class="card"><div class="k">Model spend</div><div class="v">${{ "%.4f"|format(row.cost_usd) }}</div></div>
+{% macro figure(label, value, key) %}
+  <div class="card"><div class="k">{{ label }}</div><div class="v">{{ value }}</div>
+    <div class="basis"><span class="pill {{ row.basis[key].kind }}">{{ row.basis[key].kind }}</span> {{ row.basis[key].detail }}</div></div>
+{% endmacro %}
+<div class="cards wide">
+  {{ figure("Hours saved, net", "%.1f"|format(row.net_minutes_saved / 60), "net_minutes_saved") }}
+  {{ figure("Errors caught", row.errors_caught, "errors_caught") }}
+  {{ figure("Cost per outcome", "—" if row.cost_per_outcome_usd is none else "$%.4f"|format(row.cost_per_outcome_usd), "cost_per_outcome_usd") }}
+  {{ figure("Documents saved", row.documents_processed, "documents_processed") }}
+  {{ figure("Review minutes", "%.0f"|format(row.review_minutes), "review_minutes") }}
+  {{ figure("Model spend", "$%.4f"|format(row.cost_usd), "cost_usd") }}
 </div>
+<p class="sub">{{ row.runs }} runs · {{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }} completed without review or a stop</p>
 {% if demo %}
 <form method="post" action="/demo/run" style="max-width:none; margin-bottom:20px; display:flex; gap:16px; align-items:center">
   <div><strong>Try it.</strong> <span class="sub">Adds a new fictional {{ "dealer application" if row.tenant == "northwind-hvac" else "supplier form" }}

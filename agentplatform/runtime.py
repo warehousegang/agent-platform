@@ -96,8 +96,9 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
     price_out = Decimal(str(cfg.model.usd_per_mtok_output)) / 1_000_000
 
     with tenant_tx(cfg.id) as conn:
-        conn.execute("INSERT INTO platform.runs (id, user_id, agent, status, roles) VALUES (%s, %s, %s, 'running', %s)",
-                     (cred.run_id, principal.user_id, agent, sorted(principal.roles)))
+        conn.execute("INSERT INTO platform.runs (id, user_id, agent, status, roles, model) "
+                     "VALUES (%s, %s, %s, 'running', %s, %s)",
+                     (cred.run_id, principal.user_id, agent, sorted(principal.roles), getattr(model, "name", None)))
     common = {"run_id": cred.run_id, "user_id": principal.user_id, "agent": agent}
     _audit(cfg.id, event_type="run_started", input={"task": task}, **common)
 

@@ -50,6 +50,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Hours saved are net of review time, and every figure says whether it's measured, entered, assumed or simulated | `tests/test_value.py`, [ADR 0012](docs/adr/0012-value-scoreboard.md) |
+| The by-hand baseline is timed, not guessed: a person and the agent do the same documents under the same rules and scorer | `tests/test_baseline.py`, [ADR 0013](docs/adr/0013-measured-baseline.md) |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
@@ -86,6 +87,21 @@ fail the gate, because the platform blocked them, but they show whether the mode
 The suite was checked by breaking the platform three ways. Turning off row-level security,
 removing the write gate's email check, and letting search ignore document permissions each
 make it fail.
+
+## Measured baseline
+
+Twenty invented, messy documents with an answer key, in `evals/baseline/`. One person does them on a
+timed page, the agent does them on a live model, and the person reviews what was flagged:
+
+```bash
+agentplatform baseline person                          # don't read evals/baseline/ first
+agentplatform baseline agent --model claude-haiku-5-5  # needs the database and your Claude sign-in
+agentplatform baseline review
+agentplatform baseline report
+```
+
+It's a small sample of one person on fictional data, so it shows the method rather than a client's
+savings. **No result has been recorded yet.** See [ADR 0013](docs/adr/0013-measured-baseline.md).
 
 ## Run it
 

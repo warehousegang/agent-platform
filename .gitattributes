@@ -1,0 +1,2 @@
+# Collapsed in pull requests, so whoever does the timed run can review without seeing answers (ADR 0013)
+evals/baseline/*.yaml linguist-generated=true

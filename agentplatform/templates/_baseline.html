@@ -1,0 +1,17 @@
+{% if baseline %}
+<h2 style="margin-top:32px">Measured baseline</h2>
+<p class="sub"><span class="pill assumed">small sample</span> One person and the agent each did the same {{ baseline.documents }}
+  invented documents for a fictional client. This shows the method, not what a real client would save.</p>
+{% if not baseline.agent.live %}<p class="err">The agent side used the offline stand-in model, so it says nothing about a real model.</p>{% endif %}
+<table>
+  <tr><th></th><th class="n">Person's minutes per document</th><th class="n">Wrong</th><th class="n">Model cost per document</th></tr>
+  <tr><td>By hand<br><span class="sub">{{ baseline.person.at[:10] }}</span></td><td class="n">{{ "%.2f"|format(baseline.person.minutes) }}</td>
+      <td class="n">{{ baseline.person.errors }} of {{ baseline.documents }}</td><td class="n">—</td></tr>
+  <tr><td>Agent, then a person reviews what it flagged<br><span class="sub">{{ baseline.agent.model }} · {{ baseline.agent.at[:10] }}</span></td>
+      <td class="n">{{ "%.2f"|format(baseline.agent.minutes) }}</td><td class="n">{{ baseline.agent.errors }} of {{ baseline.documents }}</td>
+      <td class="n">${{ "%.5f"|format(baseline.agent.cost_per_document_usd) }}{% if not baseline.agent.live %} <span class="pill simulated">simulated</span>{% endif %}</td></tr>
+</table>
+<p class="note">{{ baseline.agent.flagged }} flagged for review. {{ baseline.agent.errors_not_flagged }} wrong and not flagged. The agent
+  took {{ "%.1f"|format(baseline.agent.agent_seconds) }} seconds per document on its own. The person had already seen the documents
+  when reviewing, so review time may be a little low.</p>
+{% endif %}

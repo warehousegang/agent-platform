@@ -1,6 +1,6 @@
 """FAC-147: the HubSpot connector, tested against a local fake HubSpot (tests/fake_hubspot.py).
 
-Live verification against a real HubSpot developer account is still to do; see the README.
+The connector was also run against a real HubSpot test account on 2026-12-23; see the README.
 """
 
 import copy

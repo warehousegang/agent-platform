@@ -15,7 +15,8 @@ It mirrors the request and response shapes in HubSpot's public API docs as we kn
 Each token is its own portal, so tests can show that one client's writes never land in another's.
 Knobs: ``search_lag`` (search can't see new contacts yet, like HubSpot's index), ``fail_next``
 (status codes to return for the next requests) and ``hang_create`` (a create that times out).
-Live verification against a real HubSpot developer account is still to do; see the README.
+The shapes the connector relies on were checked against a real developer test account on 2026-12-23;
+rate limits, 5xx errors and timeouts have only been seen here, on the fake.
 """
 
 from __future__ import annotations
@@ -104,10 +105,12 @@ class FakeHubSpot:
                     time.sleep(self.hang_create)
                 props = body["properties"]
                 if props["email"].lower().endswith(".example"):
-                    code, err = self._err(400, "VALIDATION_ERROR",
-                                          f"Property values were not valid: Email address {props['email']} is "
-                                          "invalid (INVALID_EMAIL)")
-                    return code, {**err, "errors": [{"message": "Email address is invalid", "code": "INVALID_EMAIL"}]}
+                    why = f"Email address {props['email']} is invalid"
+                    detail = json.dumps([{"isValid": False, "message": why, "error": "INVALID_EMAIL",
+                                          "name": "email", "details": []}], separators=(",", ":"))
+                    code, err = self._err(400, "VALIDATION_ERROR", f"Property values were not valid: {detail}")
+                    return code, {**err, "errors": [{"message": why, "code": "INVALID_EMAIL",
+                                                     "context": {"propertyName": ["email"]}}]}
                 for c in portal.values():
                     if c["properties"]["email"] == props["email"].lower():
                         return self._err(409, "CONFLICT", f"Contact already exists. Existing ID: {c['id']}")

@@ -19,6 +19,7 @@ roles:
   read_document: [ops_lead, staff]
   get_entity: [ops_lead, staff]
   crm_upsert_contact: [ops_lead]
+  review_runs: [ops_lead]          # may approve or reject flagged runs (ADR 0011)
 agents:
   document_intake:
     enabled: true
@@ -45,5 +46,5 @@ evals:
 team:
   fdes: [alex]
 users:
-  - {id: ops-lead, email: ops-lead@lakeshore-logistics.example, roles: [ops_lead]}
+  - {id: ops-lead, email: ops-lead@lakeshore-logistics.example, roles: [ops_lead, staff]}   # both, so they can review staff's runs
   - {id: staff-member, email: staff@lakeshore-logistics.example, roles: [staff]}

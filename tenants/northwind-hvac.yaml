@@ -19,6 +19,7 @@ roles:
   read_document: [ops_manager, counter_staff]
   get_entity: [ops_manager, counter_staff]
   crm_upsert_contact: [ops_manager]
+  review_runs: [ops_manager]       # may approve or reject flagged runs (ADR 0011)
 agents:
   document_intake:
     enabled: true
@@ -47,3 +48,4 @@ team:
 users:
   - {id: dana, email: dana@northwind.example, roles: [ops_manager]}
   - {id: lee, email: lee@northwind.example, roles: [counter_staff]}
+  - {id: morgan, email: morgan@northwind.example, roles: [ops_manager, counter_staff]}   # both, so can review anyone's runs

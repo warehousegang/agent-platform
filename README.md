@@ -51,6 +51,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
+| Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |
 | An unsafe tool (extra args, identity fields, a write without a validator) can't even load | `test_registry_refuses_unsafe_tools` |
@@ -100,7 +101,7 @@ python -m agentplatform.tokens dana northwind-hvac  # or sign in as one client's
 ```
 
 Pages: `/admin` (every client side by side, numbers only), `/tenant` (one client's last 20
-runs) and `/runs/<id>` (a run's full audit trail). Sign-in keeps the token in an HttpOnly cookie,
+runs), `/reviews` (flagged runs waiting for a decision, [ADR 0011](docs/adr/0011-review-queue.md)) and `/runs/<id>` (a run's full audit trail). Sign-in keeps the token in an HttpOnly cookie,
 never in a URL. Client pages read through row-level security, so another client's run is a 404.
 
 ### With a real model

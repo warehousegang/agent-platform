@@ -2,7 +2,8 @@
 {% block title %}{{ row.name }} · switchyard{% endblock %}
 {% block body %}
 <h1>{{ row.name }}</h1>
-<p class="sub">Your company's agent runs. Only your company's data is visible here.</p>
+<p class="sub">Your company's agent runs. Only your company's data is visible here.
+  <a href="/reviews">Review queue</a></p>
 <div class="cards">
   <div class="card"><div class="k">Runs</div><div class="v">{{ row.runs }}</div></div>
   <div class="card"><div class="k">Pass rate</div><div class="v">{{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }}</div></div>

@@ -69,6 +69,17 @@ def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None,
         out.append(Finding("warning", "no role can ingest documents",
                            "add roles: {ingest_documents: [<role>]}"))
 
+    review_roles = set(cfg.roles.get("review_runs", []))
+    reviewers = [r for r in user_roles.values() if r & review_roles]
+    if cfg.users and not reviewers:
+        out.append(Finding("warning", "nobody can review flagged runs",
+                           "add roles: {review_runs: [<role>]} with a role some user has"))
+    elif reviewers:
+        for uid, held in user_roles.items():  # a reviewer must hold every role the run used (ADR 0011)
+            if not any(held <= r for r in reviewers):
+                out.append(Finding("warning", f"no reviewer can decide runs by '{uid}'",
+                                   f"give a reviewer all of that user's roles: {sorted(held)}"))
+
     if cfg.model.provider != "offline" and cfg.budgets.max_tokens_per_run < 20000:
         out.append(Finding("warning", f"token budget {cfg.budgets.max_tokens_per_run} is low for a real model",
                            "live runs resend the whole conversation each step; 30000 is a tested starting point"))

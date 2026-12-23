@@ -19,6 +19,7 @@ roles:
   read_document: [office_admin, procurement]
   get_entity: [procurement, office_admin]
   crm_upsert_contact: [procurement]
+  review_runs: [procurement]       # may approve or reject flagged runs (ADR 0011)
 agents:
   document_intake:
     enabled: true

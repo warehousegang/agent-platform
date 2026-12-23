@@ -24,6 +24,22 @@
   {% endfor %}
 </table>
 <p class="note">Append-only: these rows can't be edited or deleted, even by the database owner.</p>
+{% if correction %}
+<h2 style="margin-top:32px">Correct this run</h2>
+<p class="sub">Say what it should have saved, and it becomes a test: a new prompt, model or config can't pass the eval
+  gate while it still gets this wrong. It doesn't change what was saved, and it stays in your company's own data.</p>
+{% if correction.current %}<p class="note">Already a test, added by {{ correction.current.reviewer }} on
+  {{ correction.current.created_at.strftime("%b %d") }}: {{ correction.current.expected|join(", ") or "nothing should have been saved" }}.</p>{% endif %}
+{% if demo %}<p class="note">The public demo is read-only, so corrections are turned off here.</p>{% else %}
+<form method="post" action="/runs/{{ run.id }}/correction">
+  <label class="sub" for="emails">Email addresses it should have saved, one per line</label>
+  <textarea id="emails" name="emails" style="min-height:72px">{{ (correction.current.expected if correction.current else correction.saved)|join("\n") }}</textarea>
+  <button name="action" value="save">Should have saved these</button>
+  <button name="action" value="nothing" class="btn-ghost">Nothing</button>
+  {% if correction.current %}<button name="action" value="withdraw" class="btn-ghost">Withdraw this test</button>{% endif %}
+</form>
+{% endif %}
+{% endif %}
 {% if replay or no_replay %}
 <h2 style="margin-top:32px">Replay</h2>
 <p class="sub">Works the run out again from its log, through the same code. No model or tool is called and nothing is saved.</p>

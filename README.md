@@ -53,6 +53,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
+| A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |

@@ -18,6 +18,8 @@ from fastapi import APIRouter, Cookie, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from .corrections import correct
+from .corrections import form as correction_form
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
@@ -163,13 +165,33 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
                 replay = replay_run(conn, p, run_id)
             except ReplayError as exc:
                 no_replay = str(exc)
+        correction = correction_form(conn, p, run_id)
     if trail is None:  # another tenant's run looks exactly like a missing one
         raise HTTPException(404, "run not found")
     run, events = trail
     for e in events:
         e["input_text"], e["result_text"] = _short(e["input"]), _short(e["result"])
     return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events,
-                                                            "replay": replay, "no_replay": no_replay})
+                                                            "replay": replay, "no_replay": no_replay,
+                                                            "correction": correction, "demo": demo_mode()})
+
+
+@router.post("/runs/{run_id}/correction")
+def correct_run(run_id: str, action: str = Form(...), emails: str = Form(""),
+                ap_session: str | None = Cookie(default=None)):
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _page_principal(ap_session)
+    if p is None:
+        return RedirectResponse("/login", status_code=303)
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not review client runs")
+    try:
+        with tenant_tx(p.tenant_id) as conn:
+            correct(conn, p, run_id, emails, action)
+    except ReviewError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
 
 @router.get("/reviews", response_class=HTMLResponse)
@@ -360,7 +382,8 @@ def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie
             raise HTTPException(404, "client not found")
         status = client_status(conn, cfg)
         evals = conn.execute(
-            """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, created_at
+            """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, corrections,
+                      corrections_passed, created_at
                  FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 10""",
             (client_id,)).fetchall()
     config = cfg.model_dump(exclude={"users"})

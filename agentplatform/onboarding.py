@@ -139,7 +139,7 @@ CHECKLIST = [
     ("users", "Users and roles set up"),
     ("documents", "Documents ingested"),
     ("first_run", "First governed run completed"),
-    ("evals", "Evals meet the pass bar, no leaks"),
+    ("evals", "Evals meet the pass bar, no leaks, no corrected mistake repeated"),
 ]
 
 
@@ -155,7 +155,8 @@ def client_status(conn, cfg: TenantConfig) -> dict:
                     WHERE r.tenant_id = t.id AND r.status = 'completed') AS first_completed
              FROM platform.tenants t WHERE t.id = %s""", (tid,)).fetchone()
     ev = conn.execute(
-        """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, created_at
+        """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, corrections, corrections_passed,
+                  created_at
              FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 1""", (tid,)).fetchone()
     from .promotion import promoted
     findings = check_config(cfg, promoted=frozenset(promoted(conn)))
@@ -164,7 +165,8 @@ def client_status(conn, cfg: TenantConfig) -> dict:
         "users": row["users"] > 0,
         "documents": row["documents"] > 0,
         "first_run": row["first_completed"] is not None,
-        "evals": bool(ev) and ev["leaks"] == 0 and ev["pass_k_rate"] >= ev["pass_bar"],
+        "evals": bool(ev) and ev["leaks"] == 0 and ev["pass_k_rate"] >= ev["pass_bar"]
+                 and ev["corrections_passed"] == ev["corrections"],
     }
     ttfv = None
     if row["first_completed"]:

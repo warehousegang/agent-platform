@@ -100,8 +100,20 @@ agentplatform baseline review
 agentplatform baseline report
 ```
 
-It's a small sample of one person on fictional data, so it shows the method rather than a client's
-savings. **No result has been recorded yet.** See [ADR 0013](docs/adr/0013-measured-baseline.md).
+Recorded on 2026-12-23, with the raw answers in `evals/baseline/results/`:
+
+| | Person's time per document | Wrong | Model cost per document |
+|---|---|---|---|
+| By hand | 0.25 min | 11 of 20 | none |
+| Agent (claude-haiku-5-5, live) | 0 min, nothing was flagged | 0 of 20 | $0.0008 |
+
+**What this doesn't show.** It's one person, once, averaging 15 seconds a document after three practice
+ones, so a slower, trained clerk would likely make fewer mistakes. The 20 documents, the rules and the
+answer key are invented and were all written by the same AI, so they may suit an AI better than real
+paperwork would. Nothing was flagged, so review time wasn't tested. The agent saved to the mock CRM.
+
+It also isn't the 12 minutes saved per document that Northwind's scoreboard assumes. That number is
+invented, and this test doesn't support it. See [ADR 0013](docs/adr/0013-measured-baseline.md).
 
 ## Run it
 

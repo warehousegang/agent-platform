@@ -21,12 +21,24 @@ Hours saved rest on "minutes per document by hand", which for our fictional clie
   results with the current hash are compared, and the newest one counts, not the best.
 * **The page runs on the person's own machine.** The public demo only shows the comparison.
 
+## First result, 2026-12-23
+By hand: 0.25 minutes a document, 11 of 20 wrong. Five of those saved a contact where the rules say to
+save nothing, and six had the wrong contact details. The agent on claude-haiku-5-5: none wrong, none flagged,
+$0.0008 a document. The misses were checked against the documents and the key wasn't changed.
+
+This is a result about careful reading at speed on one small batch. It isn't a claim about hours saved: 0.25
+minutes is far below the 12 that Northwind's config assumes, and that 12 is invented.
+
 ## Consequences
 * It's one person, twenty documents and one batch. It shows the method, not what a client would
   save, and every page that shows it says so.
 * The person has already seen the documents when they review the agent's flags, so review time may be
   low. A second person would fix that.
+* The documents, the rules and the key were written by the same AI, and the agent runs on a model from the
+  same company. They may suit it better than real paperwork would.
+* If nothing is flagged, no review time is measured. The page says so rather than letting zero stand alone.
 * The key is in a public repo, so the timed person has to choose not to read it.
-* The result doesn't change a client's assumed minutes by itself. That stays a reviewed config change.
+* The result doesn't change a client's assumed minutes by itself. That stays a reviewed config change. The
+  page shows both numbers side by side and says they aren't the same thing.
 * Each document runs in its own throwaway client, so this says nothing about how the agent finds
   documents among many.

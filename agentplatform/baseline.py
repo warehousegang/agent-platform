@@ -115,13 +115,15 @@ def compare() -> dict | None:
     reviewed = review["items"] if review else {}
     key = load_key()
     n = len(key)
+    client = load_tenant_file(project_root() / "tenants" / f"{batch['client']}.yaml")
 
     def wrong(answers: dict) -> int:
         return sum(not is_correct(answers[i]["answer"], expected) for i, expected in key.items())
 
     final = {i: reviewed.get(i, a) for i, a in agent["items"].items()}
     return {
-        "documents": n, "batch": batch_hash(batch), "client": batch["client"],
+        "documents": n, "batch": batch_hash(batch), "client": batch["client"], "client_name": client.name,
+        "assumed_minutes": client.value.minutes_saved_per_document,  # shown beside the result so they aren't confused
         "person": {"at": person["at"], "minutes": _minutes(person["items"], n), "errors": wrong(person["items"])},
         "agent": {
             "at": agent["at"], "model": agent["model"], "live": agent["model"] != OFFLINE,

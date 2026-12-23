@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -291,6 +292,46 @@ def catalog(args) -> int:
     return 0
 
 
+def baseline_timed(args) -> int:
+    import uvicorn
+
+    from . import baseline
+
+    try:
+        session = baseline.person_session() if args.cmd == "person" else baseline.review_session()
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    if not session.items:
+        print("The agent flagged nothing, so there's nothing to review.")
+        return 0
+    print(f"Open http://127.0.0.1:{args.port} . Stop with Ctrl+C; your progress is kept.")
+    uvicorn.run(baseline.timed_app(session), host="127.0.0.1", port=args.port, log_level="warning")
+    return 0
+
+
+def baseline_agent(args) -> int:
+    from . import baseline
+    from .db import apply_schema
+    from .models import AnthropicModel, OfflineIntakeModel
+
+    apply_schema()
+    path = baseline.run_batch(lambda: AnthropicModel(args.model) if args.model else OfflineIntakeModel(), print)
+    print(f"Saved {path.name}. Next: agentplatform baseline review")
+    return 0
+
+
+def baseline_report(args) -> int:
+    from . import baseline
+
+    result = baseline.compare()
+    if result is None:
+        print("Not finished: it needs a person run, an agent run and a review, all on the current batch.")
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="agentplatform", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -327,6 +368,18 @@ def main(argv: list[str] | None = None) -> int:
     t.set_defaults(fn=tool_promote)
 
     sub.add_parser("catalog", help="reusable building blocks and which clients use them").set_defaults(fn=catalog)
+
+    base = sub.add_parser("baseline", help="time a person and the agent on the same invented documents"
+                          ).add_subparsers(dest="cmd", required=True)
+    for name, text in (("person", "process the batch by hand on a timed page"),
+                       ("review", "review what the agent flagged on a timed page")):
+        b = base.add_parser(name, help=text)
+        b.add_argument("--port", type=int, default=8765)
+        b.set_defaults(fn=baseline_timed)
+    b = base.add_parser("agent", help="run the agent on the batch")
+    b.add_argument("--model", help="a Claude model; without it, the offline stand-in runs and is labeled so")
+    b.set_defaults(fn=baseline_agent)
+    base.add_parser("report", help="compare both sides").set_defaults(fn=baseline_report)
 
     args = p.parse_args(argv)
     return args.fn(args)

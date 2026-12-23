@@ -115,7 +115,8 @@ def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
         rows = scoreboard(conn)
     totals = {k: sum(r[k] for r in rows) for k in ("runs", "documents_processed", "net_minutes_saved",
                                                    "errors_caught", "cost_usd")}
-    return templates.TemplateResponse(request, "admin.html", {"who": _who(p), "rows": rows, "totals": totals})
+    return templates.TemplateResponse(request, "admin.html", {"who": _who(p), "rows": rows, "totals": totals,
+                                                      "baseline": _baseline()})
 
 
 @router.get("/tenant", response_class=HTMLResponse)
@@ -137,7 +138,16 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
     if not rows:
         raise HTTPException(404, "unknown tenant")
     return templates.TemplateResponse(request, "tenant.html", {"who": _who(p), "row": rows[0], "runs": runs,
-                                                               "links": links, "demo": demo_mode()})
+                                                               "links": links, "demo": demo_mode(),
+                                                               "baseline": _baseline(p.tenant_id)})
+
+
+def _baseline(tenant_id: str | None = None) -> dict | None:
+    """The measured baseline (ADR 0013), for admins and the client it was measured on."""
+    from .baseline import compare
+
+    result = compare()
+    return result if result and tenant_id in (None, result["client"]) else None
 
 
 def _graph_links(conn, p: Principal) -> list[dict]:

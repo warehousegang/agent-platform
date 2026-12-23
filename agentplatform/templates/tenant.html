@@ -17,6 +17,7 @@
   {{ figure("Model spend", "$%.4f"|format(row.cost_usd), "cost_usd") }}
 </div>
 <p class="sub">{{ row.runs }} runs · {{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }} completed without review or a stop</p>
+{% include "_baseline.html" %}
 {% if demo %}
 <form method="post" action="/demo/run" style="max-width:none; margin-bottom:20px; display:flex; gap:16px; align-items:center">
   <div><strong>Try it.</strong> <span class="sub">Adds a new fictional {{ "dealer application" if row.tenant == "northwind-hvac" else "supplier form" }}

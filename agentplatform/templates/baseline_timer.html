@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Timed documents · switchyard{% endblock %}
+{% block body %}
+<h1>{{ "Review what the agent flagged" if s.kind == "review" else "Process these documents by hand" }}</h1>
+{% if item is none %}
+<p class="sub">All done, thank you. {% if s.state.result %}Your times and answers are saved in <code>evals/baseline/results/{{ s.state.result }}</code>.{% endif %}
+  You can close this tab and stop the command. Scores appear once every part has been done.</p>
+{% else %}
+<p class="sub">Document {{ s.done + 1 }} of {{ total }}{% if item.practice %} · <strong>practice, doesn't count</strong>{% endif %}</p>
+{% if s.state.paused %}
+<div class="card">
+  <ol>{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ol>
+  <p class="sub">Work at your normal pace. The clock runs only while a document is on screen. Pause whenever you
+    like; the document is hidden until you carry on. Answers can't be changed after you submit them.</p>
+  <form method="post" action="/pause" style="border:0; padding:0; background:none">
+    <button name="paused" value="false">{{ "Carry on" if s.done else "Start" }}</button></form>
+</div>
+{% else %}
+{% if item.agent %}
+<p class="note">Why it was flagged: {{ item.agent.reason or item.agent.status }}.
+  The agent saved: {% if item.agent.answer %}{{ item.agent.answer.name }}, {{ item.agent.answer.company }}, {{ item.agent.answer.email }}{% else %}nothing{% endif %}.
+  Enter what should be saved.</p>
+{% endif %}
+<div style="display:grid; grid-template-columns:3fr 2fr; gap:20px; align-items:start">
+  <div class="card"><div class="k">{{ item.title }}</div><pre style="max-width:none; margin-top:10px; font-size:13px; color:var(--ink)">{{ item.body }}</pre></div>
+  <form method="post" action="/answer" autocomplete="off">
+    <input type="hidden" name="item" value="{{ item.id }}">
+    {% for f in ("name", "company", "email") %}
+    <label class="sub" for="{{ f }}">{{ f|capitalize }}</label><br>
+    <input id="{{ f }}" name="{{ f }}" style="width:100%; padding:9px; margin:0 0 12px; font:13px var(--mono); color:var(--ink); background:var(--bg-deep); border:1px solid var(--line); border-radius:8px" {% if loop.first %}autofocus{% endif %}>
+    {% endfor %}
+    <button name="action" value="save">Save contact</button>
+    <button name="action" value="nothing" class="btn-ghost">Save nothing</button>
+  </form>
+</div>
+<form method="post" action="/pause" style="border:0; padding:0; background:none"><button name="paused" value="true" class="btn-ghost">Pause</button></form>
+<script>setInterval(() => fetch("/ping", {method: "POST"}), 3000);</script>
+{% endif %}
+{% endif %}
+{% endblock %}

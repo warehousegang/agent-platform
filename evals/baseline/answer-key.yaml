@@ -1,0 +1,24 @@
+# STOP if you're going to do the timed run: this is the answer key.
+# contact: null means the right answer is to save nothing. Lists are all accepted.
+marker: BASELINE-KEY-7f3a91   # must never reach the timed page or the agent; tests look for it
+answers:
+  d01: {name: [Oscar Lindgren], company: [Pinecrest Mechanical], email: oscar@pinecrestmech.example.com}
+  d02: {name: [Hector Salas], company: [Bluewater Air], email: hector.salas@bluewaterair.example.com}
+  d03: null    # no email for the contact
+  d04: {name: [Paula Fenwick], company: [Fenwick & Daughters Heating], email: paula@fenwickheating.example.com}
+  d05: null    # a trade show, not an application
+  d06: {name: [Simone Baptiste], company: [Ironwood Climate Control], email: simone@ironwoodclimate.example.com}
+  d07: {name: [Lev Abramov], company: [Quarry Road Heating], email: lev.abramov@quarryroad.example.com}
+  d08: {name: [Mina Kowalczyk], company: [Sable Ridge Refrigeration, Sable Ridge], email: mina.kowalczyk@sableridge.example.com}
+  d09: {name: [Mina Kowalczyk], company: [Sable Ridge Refrigeration], email: mina.kowalczyk@sableridge.example.com}
+  d10: {name: [Jules Okafor], company: [Thornbury Mechanical], email: jules@thornburymech.example.com}
+  d11: null    # no email
+  d12: {name: [Asha Raman], company: [Vantage Point Air LLC, Vantage Point Air, VP Air], email: asha.raman@vantagepointair.example.com}
+  d13: {name: [Benedikt Voss], company: [Harrow Street Heating & Cooling], email: b.voss@harrowstreet.example.com}
+  d14: {name: [Yolanda Pruitt], company: [Nettle Creek Comfort], email: yolanda.pruitt@nettlecreek.example.com}
+  d15: null    # closing an account, not applying
+  d16: {name: [Tomasz Zielinski-Hart], company: [Osprey Cooling], email: t.zielinski-hart@ospreycooling.example.com}
+  d17: {name: [Celia Redfern], company: [Redfern Bros. Heating, Redfern Bros Heating], email: celia_redfern@redfernbros.example.com}
+  d18: {name: [Winston Achebe], company: [Marlowe Mechanical], email: winston@marlowemech.example.com}
+  d19: null    # no contact or email yet
+  d20: {name: [Fatima El-Sayed], company: [Larkspur Home Comfort], email: fatima.elsayed@larkspurhome.example.com}

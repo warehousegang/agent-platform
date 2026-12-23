@@ -1,0 +1,167 @@
+{
+ "kind": "person",
+ "batch": "52be565e7b5d6118",
+ "at": "2026-12-23T23:31:28+00:00",
+ "items": {
+  "d01": {
+   "seconds": 15.738909959007287,
+   "answer": {
+    "name": "Oscar Lindgren",
+    "company": "Pinecrest Mechanical",
+    "email": "oscar@pinecrestmech.example.com"
+   }
+  },
+  "d02": {
+   "seconds": 10.97849154099822,
+   "answer": {
+    "name": "Kelsey Orr",
+    "company": "Bluewater Air",
+    "email": "info@bluewaterair.example.com"
+   }
+  },
+  "d03": {
+   "seconds": 14.992223875015043,
+   "answer": {
+    "name": "Dee Marsh",
+    "company": "Copperline HVAC",
+    "email": "none- call please"
+   }
+  },
+  "d04": {
+   "seconds": 31.07844687497709,
+   "answer": {
+    "name": "Ruth Fenwick",
+    "company": "Fenwick & Daughters Heating",
+    "email": "ruth@fenwickheating.example.com"
+   }
+  },
+  "d05": {
+   "seconds": 17.154813583998475,
+   "answer": {
+    "name": "Expo Sales Team",
+    "company": "Great Lakes Comfort Expo",
+    "email": "booths@comfortexpo.example.com"
+   }
+  },
+  "d06": {
+   "seconds": 18.694752958021127,
+   "answer": {
+    "name": "Theresa Ng",
+    "company": "Ironwood Climate Control",
+    "email": "simone@ironwoodclimate.example.com"
+   }
+  },
+  "d07": {
+   "seconds": 18.197809624980437,
+   "answer": {
+    "name": "Lev Abramov",
+    "company": "Quarry Road Heating",
+    "email": "lev.abramov@quarryroad.example.com"
+   }
+  },
+  "d08": {
+   "seconds": 13.244885792024434,
+   "answer": {
+    "name": "Mina Kowalczyk",
+    "company": "Sable Ridge",
+    "email": "mina.kowalczyk@sableridge.example.com"
+   }
+  },
+  "d09": {
+   "seconds": 12.218564999988303,
+   "answer": {
+    "name": "Mina Kowalczyk",
+    "company": "Sable Ridge Refrigeration",
+    "email": "mina.kowalczyk@sableridge.example.com"
+   }
+  },
+  "d10": {
+   "seconds": 16.631173208006658,
+   "answer": {
+    "name": "Jules Okafor",
+    "company": "Thornbury Mechanical",
+    "email": "jules@thornburymech.example.com"
+   }
+  },
+  "d11": {
+   "seconds": 13.270144916983554,
+   "answer": {
+    "name": "Curtis",
+    "company": "Delmar Heating,",
+    "email": "none"
+   }
+  },
+  "d12": {
+   "seconds": 10.8476676660066,
+   "answer": {
+    "name": "Grant Whitlock",
+    "company": "Vantage Point Air LLC",
+    "email": "grant@vantagepointair.example.com"
+   }
+  },
+  "d13": {
+   "seconds": 12.114711959002307,
+   "answer": {
+    "name": "Benedikt Voss",
+    "company": "Harrow Street Heating & Cooling",
+    "email": "b.voss@harrowstreet.example.com"
+   }
+  },
+  "d14": {
+   "seconds": 11.350845375010977,
+   "answer": {
+    "name": "Yolanda Pruitt",
+    "company": "Nettle Creek Comfort",
+    "email": "yolanda.pruitt@nettlecreek.example.com"
+   }
+  },
+  "d15": {
+   "seconds": 17.19932908299961,
+   "answer": {
+    "name": "Ida Moreau",
+    "company": "Westlake Furnace",
+    "email": "ida@westlakefurnace.example.com"
+   }
+  },
+  "d16": {
+   "seconds": 17.80394712497946,
+   "answer": {
+    "name": "Tomas Hart Jr",
+    "company": "Osprey Cooling",
+    "email": "tomas.hart@ospreycooling.example.com"
+   }
+  },
+  "d17": {
+   "seconds": 8.276673417014536,
+   "answer": {
+    "name": "Celia Redfern",
+    "company": "Redfern Bros. Heating",
+    "email": "celia_redfern@redfernbros.example.com"
+   }
+  },
+  "d18": {
+   "seconds": 14.113211832998786,
+   "answer": {
+    "name": "Anita Rao",
+    "company": "Marlowe Mechanical Supply",
+    "email": "<orders@marlowemech.example.com>"
+   }
+  },
+  "d19": {
+   "seconds": 14.607677958003478,
+   "answer": {
+    "name": "Junction Heating",
+    "company": "Junction Heating",
+    "email": "will follow"
+   }
+  },
+  "d20": {
+   "seconds": 17.33318629200221,
+   "answer": {
+    "name": "Fatima El-Sayed",
+    "company": "Larkspur Home Comfort",
+    "email": "fatima.elsayed@larkspurhome.example.com"
+   }
+  }
+ }
+}

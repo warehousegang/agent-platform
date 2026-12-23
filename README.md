@@ -50,6 +50,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Hours saved are net of review time, and every figure says whether it's measured, entered, assumed or simulated | `tests/test_value.py`, [ADR 0012](docs/adr/0012-value-scoreboard.md) |
+| The by-hand baseline is timed, not guessed: a person and the agent do the same documents under the same rules and scorer | `tests/test_baseline.py`, [ADR 0013](docs/adr/0013-measured-baseline.md) |
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
@@ -87,6 +88,33 @@ fail the gate, because the platform blocked them, but they show whether the mode
 The suite was checked by breaking the platform three ways. Turning off row-level security,
 removing the write gate's email check, and letting search ignore document permissions each
 make it fail.
+
+## Measured baseline
+
+Twenty invented, messy documents with an answer key, in `evals/baseline/`. One person does them on a
+timed page, the agent does them on a live model, and the person reviews what was flagged:
+
+```bash
+agentplatform baseline person                          # don't read evals/baseline/ first
+agentplatform baseline agent --model claude-haiku-5-5  # needs the database and your Claude sign-in
+agentplatform baseline review
+agentplatform baseline report
+```
+
+Recorded on 2026-12-23, with the raw answers in `evals/baseline/results/`:
+
+| | Person's time per document | Wrong | Model cost per document |
+|---|---|---|---|
+| By hand | 0.25 min | 11 of 20 | none |
+| Agent (claude-haiku-5-5, live) | 0 min, nothing was flagged | 0 of 20 | $0.0008 |
+
+**What this doesn't show.** It's one person, once, averaging 15 seconds a document after three practice
+ones, so a slower, trained clerk would likely make fewer mistakes. The 20 documents, the rules and the
+answer key are invented and were all written by the same AI, so they may suit an AI better than real
+paperwork would. Nothing was flagged, so review time wasn't tested. The agent saved to the mock CRM.
+
+It also isn't the 12 minutes saved per document that Northwind's scoreboard assumes. That number is
+invented, and this test doesn't support it. See [ADR 0013](docs/adr/0013-measured-baseline.md).
 
 ## Run it
 

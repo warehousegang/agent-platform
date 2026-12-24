@@ -362,3 +362,47 @@ ALTER TABLE platform.run_reviews ADD COLUMN IF NOT EXISTS minutes numeric(5,1)
 -- step, how each tool call ended. Never shown as is; replay.py reads it under the run trail's rules.
 -- NULL on events from before this, whose runs can't be replayed.
 ALTER TABLE platform.audit_events ADD COLUMN IF NOT EXISTS context jsonb;
+
+-- ==== FAC-167: learning loop (ADR 0015) ====
+-- What a run should have saved, said by the client's own reviewer. Each is a test the eval gate runs.
+-- Append-only: the newest row for a run counts, and a NULL answer withdraws the correction.
+CREATE TABLE IF NOT EXISTS platform.run_corrections (
+  id         bigserial PRIMARY KEY,
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) DEFAULT platform.current_tenant(),
+  run_id     uuid NOT NULL REFERENCES platform.runs (id),
+  expected   jsonb CHECK (jsonb_typeof(expected) = 'array'),
+  reviewer   text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS run_corrections_run_idx ON platform.run_corrections (tenant_id, run_id, id);
+
+CREATE OR REPLACE FUNCTION platform.run_corrections_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'run_corrections is append-only';
+END $$;
+
+DROP TRIGGER IF EXISTS run_corrections_no_update ON platform.run_corrections;
+CREATE TRIGGER run_corrections_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.run_corrections
+  FOR EACH STATEMENT EXECUTE FUNCTION platform.run_corrections_append_only();
+
+ALTER TABLE platform.run_corrections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.run_corrections FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON platform.run_corrections;
+-- The foreign key alone would accept another client's run, because its check bypasses RLS. This lookup
+-- doesn't, so another client's run is refused exactly like one that doesn't exist.
+CREATE POLICY tenant_isolation ON platform.run_corrections
+  USING (tenant_id = platform.current_tenant())
+  WITH CHECK (tenant_id = platform.current_tenant()
+              AND EXISTS (SELECT 1 FROM platform.runs r WHERE r.id = run_id AND r.tenant_id = platform.current_tenant()));
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.run_corrections';
+  EXECUTE format('CREATE POLICY control_plane ON platform.run_corrections TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+GRANT SELECT, INSERT ON platform.run_corrections TO app_runtime;
+GRANT USAGE ON SEQUENCE platform.run_corrections_id_seq TO app_runtime;
+
+-- Counts only, for the onboarding console.
+ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS corrections integer NOT NULL DEFAULT 0;
+ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS corrections_passed integer NOT NULL DEFAULT 0;

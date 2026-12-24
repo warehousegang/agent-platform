@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-48 0 1048 874" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-48 0 1048 898" role="img" aria-labelledby="t d">
   <title id="t">The whole switchyard architecture</title>
-  <desc id="d">An engineer sets up each client. The client's config passes the eval gate and is stored in Postgres; connectors go through a tool registry. A run starts from a signed-in user, an email or a webhook. The model proposes a step, the budget is charged, policy decides, and a sandboxed worker runs the tool; then the loop repeats. The model is Claude or an offline stand-in, and fixed rules can take over if it is down. The worker reaches one client's rows in Postgres and that client's CRM. Every step is written to an append-only audit log, which people use to correct, review, replay and score the work. Corrections lead back to the engineer.</desc>
+  <desc id="d">An engineer sets up each client. The client's config passes the eval gate and is stored in Postgres; connectors go through a tool registry. A run starts at the API or the pages, from a signed-in user, an email or a webhook, and gets a signed five-minute pass. The model proposes a step, the budget is charged, policy decides, and a sandboxed worker runs the tool; then the loop repeats. The model is Claude or an offline stand-in, and fixed rules can take over if it is down. The worker reaches one client's rows in Postgres and that client's CRM. Every step is written to an append-only audit log, which people use to correct, review, replay and score the work. Corrections lead back to the engineer.</desc>
   <style>
-    svg { --page:#ffffff; --band:#f7f5fc; --edge:#ddd5ee; --box:#ffffff; --ink:#1f1633; --muted:#5a5070; --run:#6b3fd4; --db:#0b7285; --out:#8d80a8 }
+    svg { --page:#ffffff; --band:#f7f5fc; --edge:#c4b8e0; --box:#ffffff; --ink:#1f1633; --muted:#5a5070; --run:#6b3fd4; --db:#0b7285; --out:#8d80a8 }
     @media (prefers-color-scheme: dark) {
-      svg { --page:#0d0717; --band:#150c26; --edge:#3a2a5a; --box:#20133a; --ink:#f4ecff; --muted:#cdbfe8; --run:#b79dff; --db:#5ef2ff; --out:#9886b8 }
+      svg { --page:#0d0717; --band:#150c26; --edge:#58447f; --box:#20133a; --ink:#f4ecff; --muted:#cdbfe8; --run:#b79dff; --db:#5ef2ff; --out:#9886b8 }
     }
     text { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif; font-size:13.5px; fill:var(--muted) }
     .page { fill:var(--page) }
@@ -16,6 +16,8 @@
     .loop { fill:var(--run); fill-opacity:.07; stroke:var(--run); stroke-opacity:.35 }
     .h { font-size:16px; font-weight:600; fill:var(--ink) }
     .b { font-size:15px; font-weight:600; fill:var(--ink) }
+    .small { font-size:12.5px }
+    .db { fill:var(--band); stroke:var(--db); stroke-width:2.5 }
     .m { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:14px }
     .line { fill:none; stroke:var(--muted); stroke-width:1.6; marker-end:url(#a) }
     .both { marker-start:url(#a) }
@@ -29,11 +31,11 @@
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--run)"/></marker>
     <marker id="ad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" style="fill:var(--db)"/></marker>
   </defs>
-  <rect class="page" x="-48" width="1048" height="874" rx="12"/>
+  <rect class="page" x="-48" width="1048" height="898" rx="12"/>
 
   <!-- Before a run: control plane -->
   <rect class="band" x="16" y="16" width="968" height="156" rx="12"/>
-  <text x="40" y="43"><tspan class="h">Before a run</tspan><tspan dx="10">The control plane: an engineer sets up each client</tspan></text>
+  <text x="40" y="43"><tspan class="h">Before a run: the control plane</tspan><tspan dx="10">An engineer sets up each client</tspan></text>
   <rect class="box" x="40" y="72" width="160" height="84" rx="8"/>
   <text class="b" x="54" y="97">Engineer</text>
   <text x="54" y="120">CLI, and a console</text>
@@ -48,8 +50,8 @@
   <text x="446" y="139">or a low score</text>
   <rect class="box store" x="616" y="72" width="160" height="84" rx="8"/>
   <text class="b" x="630" y="97">Client config</text>
-  <text x="630" y="120">In Postgres: roles,</text>
-  <text x="630" y="139">tools and budgets</text>
+  <text x="630" y="120">Kept in Postgres:</text>
+  <text x="630" y="139">roles, tools, budgets</text>
   <rect class="box" x="800" y="72" width="160" height="84" rx="8"/>
   <text class="b" x="814" y="97">Tool registry</text>
   <text x="814" y="120">Blocks unsafe tools.</text>
@@ -60,101 +62,105 @@
   <path class="line" d="M120 72V58H880V70"/>
 
   <!-- During a run: data plane -->
-  <rect class="band" x="16" y="212" width="968" height="260" rx="12"/>
-  <text x="40" y="239"><tspan class="h">During a run</tspan><tspan dx="10">The data plane checks every step</tspan></text>
-  <rect class="box" x="40" y="278" width="160" height="132" rx="8"/>
-  <text class="b" x="54" y="304">Start</text>
-  <text x="54" y="328">A signed-in user,</text>
-  <text x="54" y="347">within their roles, or</text>
-  <text x="54" y="366">an email or webhook</text>
-  <text x="54" y="385">with one document</text>
-  <path class="line" d="M200 344H246"/>
-  <rect class="loop" x="234" y="260" width="740" height="192" rx="12"/>
-  <rect class="box step" x="248" y="278" width="160" height="132" rx="8"/>
-  <text class="b" x="262" y="304">1. Model</text>
-  <text x="262" y="328">Proposes a tool call.</text>
-  <text x="262" y="347">If it's down, fixed</text>
-  <text x="262" y="366">rules can take over</text>
-  <text x="262" y="385">and flag the run.</text>
-  <rect class="box step" x="432" y="278" width="160" height="132" rx="8"/>
-  <text class="b" x="446" y="304">2. Budget</text>
-  <text x="446" y="328">Stops the run at its</text>
-  <text x="446" y="347">limit on steps, time,</text>
-  <text x="446" y="366">tokens or cost.</text>
-  <rect class="box step" x="616" y="278" width="160" height="132" rx="8"/>
-  <text class="b" x="630" y="304">3. Policy</text>
-  <text x="630" y="328">Code allows or</text>
-  <text x="630" y="347">denies each call.</text>
-  <text x="630" y="366">The model can't pick</text>
-  <text x="630" y="385">the client or user.</text>
-  <rect class="box step" x="800" y="278" width="160" height="132" rx="8"/>
-  <text class="b" x="814" y="304">4. Tool worker</text>
-  <text x="814" y="328">Runs one call in a</text>
-  <text x="814" y="347">sandbox. Each write</text>
-  <text x="814" y="366">is checked by code</text>
-  <text x="814" y="385">before it's saved.</text>
-  <path class="line r" d="M408 344H430"/>
-  <path class="line r" d="M592 344H614"/>
-  <path class="line r" d="M776 344H798"/>
-  <path class="line r" d="M830 410V438H350V412"/>
-  <text class="c" x="590" y="430">The result goes back to the model, and the loop repeats</text>
-  <path class="line d" d="M696 156V276"/>
+  <rect class="band" x="16" y="212" width="968" height="276" rx="12"/>
+  <text x="40" y="239"><tspan class="h">During a run: the data plane</tspan><tspan dx="10">Code checks every step</tspan></text>
+  <rect class="box" x="40" y="292" width="160" height="132" rx="8"/>
+  <text class="small" x="54" y="311">Start</text>
+  <text class="b" x="54" y="330">API and pages</text>
+  <text x="54" y="353">Check who's asking,</text>
+  <text x="54" y="372">then sign a 5-minute</text>
+  <text x="54" y="391">pass for one client,</text>
+  <text x="54" y="410">user and run.</text>
+  <rect class="loop" x="234" y="256" width="740" height="212" rx="12"/>
+  <text x="248" y="280"><tspan class="h">Agent loop</tspan><tspan dx="10">Repeats until the task is done or a limit stops it</tspan></text>
+  <path class="line" d="M200 358H246"/>
+  <rect class="box step" x="248" y="292" width="160" height="132" rx="8"/>
+  <text class="b" x="262" y="318">1. Model</text>
+  <text x="262" y="341">Proposes a tool call.</text>
+  <text x="262" y="360">If it's down, fixed</text>
+  <text x="262" y="379">rules can take over</text>
+  <text x="262" y="398">and flag the run.</text>
+  <rect class="box step" x="432" y="292" width="160" height="132" rx="8"/>
+  <text class="b" x="446" y="318">2. Budget</text>
+  <text x="446" y="341">Stops the run at its</text>
+  <text x="446" y="360">limit on steps, time,</text>
+  <text x="446" y="379">tokens or cost.</text>
+  <rect class="box step" x="616" y="292" width="160" height="132" rx="8"/>
+  <text class="b" x="630" y="318">3. Policy</text>
+  <text x="630" y="341">Checks the pass and</text>
+  <text x="630" y="360">allows or denies the</text>
+  <text x="630" y="379">call. The model can't</text>
+  <text x="630" y="398">pick client or user.</text>
+  <rect class="box step" x="800" y="292" width="160" height="132" rx="8"/>
+  <text class="b" x="814" y="318">4. Tool worker</text>
+  <text x="814" y="341">Runs one call in a</text>
+  <text x="814" y="360">sandbox. Each write</text>
+  <text x="814" y="379">is checked by code</text>
+  <text x="814" y="398">before it's saved.</text>
+  <path class="line r" d="M408 358H430"/>
+  <path class="line r" d="M592 358H614"/>
+  <path class="line r" d="M776 358H798"/>
+  <path class="line r" d="M830 424V453H350V426"/>
+  <text class="c" x="590" y="445">The result goes back to the model</text>
+  <path class="line d" d="M696 156V290"/>
   <text class="e" x="686" y="197">This client's rules</text>
-  <path class="line" d="M880 156V276"/>
+  <path class="line" d="M880 156V290"/>
   <text class="e" x="870" y="197">Registered tools only</text>
 
   <!-- Postgres, between the systems outside switchyard -->
-  <rect class="band" x="416" y="528" width="376" height="140" rx="12"/>
-  <rect class="box store" x="432" y="544" width="160" height="84" rx="8"/>
-  <text class="b" x="446" y="569">Audit log</text>
-  <text x="446" y="592">Append-only record</text>
-  <text x="446" y="611">of every step</text>
-  <rect class="box store" x="616" y="544" width="160" height="84" rx="8"/>
-  <text class="b" x="630" y="569">Client data</text>
-  <text x="630" y="592">Documents, contacts</text>
-  <text x="630" y="611">and context graph</text>
-  <text x="466" y="653"><tspan class="h">Postgres</tspan><tspan dx="10">A run sees one client's rows only</tspan></text>
-  <rect class="box out" x="40" y="544" width="160" height="84" rx="8"/>
-  <text class="b" x="54" y="569">Client's systems</text>
-  <text x="54" y="592">Sign-in provider,</text>
-  <text x="54" y="611">email and webhooks</text>
-  <rect class="box out" x="248" y="544" width="152" height="84" rx="8"/>
-  <text class="b" x="262" y="569">Claude</text>
-  <text x="262" y="592">The demo uses an</text>
-  <text x="262" y="611">offline stand-in</text>
-  <rect class="box out" x="808" y="544" width="152" height="84" rx="8"/>
-  <text class="b" x="822" y="569">Client's CRM</text>
-  <text x="822" y="592">HubSpot. The demo</text>
-  <text x="822" y="611">uses a mock</text>
-  <text x="40" y="653">Dashed boxes are outside switchyard</text>
-  <path class="line" d="M120 544V412"/>
-  <path class="line both" d="M290 412V542"/>
-  <path class="line d" d="M512 452V542"/>
-  <text class="e" x="502" y="504">Every step</text>
-  <path class="line d" d="M870 410V492H696V542"/>
-  <text x="708" y="513">Reads and writes</text>
-  <path class="line" d="M925 410V542"/>
+  <rect class="db" x="416" y="548" width="376" height="142" rx="12"/>
+  <text x="432" y="574"><tspan class="h">Postgres database</tspan><tspan dx="8">One client's rows per run</tspan></text>
+  <rect class="box store" x="432" y="588" width="160" height="84" rx="8"/>
+  <text class="b" x="446" y="613">Audit log</text>
+  <text x="446" y="636">Append-only record</text>
+  <text x="446" y="655">of every step</text>
+  <rect class="box store" x="616" y="588" width="160" height="84" rx="8"/>
+  <text class="b" x="630" y="613">Client data</text>
+  <text x="630" y="636">Documents, contacts</text>
+  <text x="630" y="655">and context graph</text>
+  <rect class="box out" x="40" y="560" width="160" height="84" rx="8"/>
+  <text class="b" x="54" y="585">Client's systems</text>
+  <text x="54" y="608">Sign-in provider,</text>
+  <text x="54" y="627">email and webhooks</text>
+  <rect class="box out" x="248" y="560" width="152" height="84" rx="8"/>
+  <text class="b" x="262" y="585">Claude</text>
+  <text x="262" y="608">The demo uses an</text>
+  <text x="262" y="627">offline stand-in</text>
+  <rect class="box out" x="808" y="560" width="152" height="84" rx="8"/>
+  <text class="b" x="822" y="585">Client's CRM</text>
+  <text x="822" y="608">HubSpot. The demo</text>
+  <text x="822" y="627">uses a mock</text>
+  <text class="c small" x="120" y="664">Outside switchyard</text>
+  <text class="c small" x="324" y="664">Outside switchyard</text>
+  <text class="c small" x="884" y="664">Outside switchyard</text>
+  <path class="line" d="M120 560V426"/>
+  <path class="line both" d="M290 426V558"/>
+  <path class="line d" d="M512 468V546"/>
+  <text class="e" x="502" y="523">Every step</text>
+  <path class="line d" d="M870 424V508H696V546"/>
+  <text x="708" y="531">Reads and writes</text>
+  <path class="line" d="M925 424V558"/>
 
   <!-- After a run -->
-  <rect class="band" x="16" y="716" width="968" height="142" rx="12"/>
-  <text x="40" y="743"><tspan class="h">After a run</tspan><tspan dx="10">The client's staff check the work</tspan></text>
-  <rect class="box" x="40" y="758" width="212" height="84" rx="8"/>
-  <text class="b" x="54" y="784">Corrections</text>
-  <text x="54" y="807">A reviewer's fix becomes</text>
-  <text x="54" y="826">a test for the eval gate</text>
-  <rect class="box" x="276" y="758" width="212" height="84" rx="8"/>
-  <text class="b" x="290" y="784">Review queue</text>
-  <text x="290" y="807">Flagged runs wait for a</text>
-  <text x="290" y="826">person to decide</text>
-  <rect class="box" x="512" y="758" width="212" height="84" rx="8"/>
-  <text class="b" x="526" y="784">Trail and replay</text>
-  <text x="526" y="807">Shows what happened, and</text>
-  <text x="526" y="826">what today's rules would do</text>
-  <rect class="box" x="748" y="758" width="212" height="84" rx="8"/>
-  <text class="b" x="762" y="784">Scoreboard</text>
-  <text x="762" y="807">Hours saved, errors caught</text>
-  <text x="762" y="826">and cost, per client</text>
-  <path class="line" d="M450 628V714"/>
-  <path class="line" d="M40 800H-12V114H38"/>
-  <text class="c" transform="translate(-24 457) rotate(-90)">An engineer updates the config, and the gate checks it again</text>
+  <rect class="band" x="16" y="740" width="968" height="142" rx="12"/>
+  <text x="40" y="767"><tspan class="h">After a run</tspan><tspan dx="10">The client's staff check the work</tspan></text>
+  <rect class="box" x="40" y="782" width="212" height="84" rx="8"/>
+  <text class="b" x="54" y="808">Corrections</text>
+  <text x="54" y="831">A reviewer's fix becomes</text>
+  <text x="54" y="850">a test for the eval gate</text>
+  <rect class="box" x="276" y="782" width="212" height="84" rx="8"/>
+  <text class="b" x="290" y="808">Review queue</text>
+  <text x="290" y="831">Flagged runs wait for a</text>
+  <text x="290" y="850">person to decide</text>
+  <rect class="box" x="512" y="782" width="212" height="84" rx="8"/>
+  <text class="b" x="526" y="808">Trail and replay</text>
+  <text x="526" y="831">Shows what happened, and</text>
+  <text x="526" y="850">what today's rules would do</text>
+  <rect class="box" x="748" y="782" width="212" height="84" rx="8"/>
+  <text class="b" x="762" y="808">Scoreboard</text>
+  <text x="762" y="831">Hours saved, errors caught</text>
+  <text x="762" y="850">and cost, per client</text>
+  <path class="line" d="M604 690V738"/>
+  <path class="line" d="M40 824H-12V114H38"/>
+  <text class="c" transform="translate(-24 469) rotate(-90)">An engineer updates the config, and the gate checks it again</text>
 </svg>

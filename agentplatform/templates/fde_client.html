@@ -20,7 +20,7 @@
 {% else %}<p class="sub">No problems found.</p>{% endif %}
 <h2 style="font-size:17px; margin-top:28px">Eval history</h2>
 <table><tr><th>When (UTC)</th><th>Model</th><th>k</th><th>Scenarios</th><th>pass^k</th><th>Bar</th><th>Leaks</th><th>Corrected mistakes passing</th></tr>
-  {% for e in evals %}<tr><td>{{ e.created_at.strftime("%b %d %H:%M") }}</td><td>{{ e.model }}</td><td class="n">{{ e.k }}</td>
+  {% for e in evals %}<tr><td>{{ e.created_at.strftime("%b %d %H:%M") }}{% if e.not_in_use %}<br><span class="sub">proposed config, not in use</span>{% endif %}</td><td>{{ e.model }}</td><td class="n">{{ e.k }}</td>
     <td class="n">{{ e.scenarios }}</td><td class="n">{{ "%.0f%%"|format(e.pass_k_rate * 100) }}</td>
     <td class="n">{{ "%.0f%%"|format(e.pass_bar * 100) }}</td><td class="n">{{ e.leaks }}</td>
     <td class="n">{{ "%d of %d"|format(e.corrections_passed, e.corrections) if e.corrections else "—" }}</td></tr>

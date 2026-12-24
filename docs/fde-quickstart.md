@@ -56,6 +56,14 @@ a hallucinated email, a read-only user, a runaway loop. Add the client's own cas
 `evals/tenants/acme-corp/`, using redacted real documents. A client goes live when its pass^k
 rate meets `evals.pass_bar` with zero leaks. CI enforces the same gate on every change.
 
+To change a client that's already live, test first and load second. `client eval` reads your edited YAML and never
+loads it, so a config that fails is never in use ([ADR 0019](adr/0019-evals-dont-load.md)).
+
+```bash
+agentplatform client eval acme-corp    # the config in use stays as it was
+agentplatform client sync acme-corp    # once the gate passes
+```
+
 ## 4. Watch it
 
 The FDE console (`/fde`) shows your clients only: the go-live checklist, config problems, eval

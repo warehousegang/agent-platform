@@ -20,7 +20,7 @@ are the ones nothing flagged.
 * **The same loop and policy engine** as a live run (`runtime.drive`), with the roles the run had.
 * **Append-only.** The newest entry for a run counts. Withdrawing is a new entry.
 
-The loop: correct a run, change the client's YAML, run the evals, and merge when the gate passes. Nothing
+The loop: correct a run, change the client's YAML, run the evals, and merge when the gate passes. The evals don't load the config they test (ADR 0019). Nothing
 changes a prompt by itself. A person proposes the change and the gate checks it.
 
 ## Consequences

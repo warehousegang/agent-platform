@@ -169,10 +169,12 @@ def client_status(conn, cfg: TenantConfig) -> dict:
                   (SELECT min(r.ended_at) FROM platform.runs r
                     WHERE r.tenant_id = t.id AND r.status = 'completed') AS first_completed
              FROM platform.tenants t WHERE t.id = %s""", (tid,)).fetchone()
-    ev = conn.execute(
-        """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, corrections, corrections_passed,
-                  created_at
-             FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 1""", (tid,)).fetchone()
+    ev = conn.execute(  # a proposed config's result says nothing about this client until that config is loaded
+        """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,
+                  e.corrections_passed, e.created_at
+             FROM platform.eval_runs e JOIN platform.tenants t ON t.id = e.tenant_id
+            WHERE e.tenant_id = %s AND (e.proposed_hash IS NULL OR e.proposed_hash = t.config_hash)
+            ORDER BY e.created_at DESC LIMIT 1""", (tid,)).fetchone()
     from .promotion import promoted
     findings = check_config(cfg, promoted=frozenset(promoted(conn)))
     done = {

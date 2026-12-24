@@ -14,6 +14,9 @@ trials can't affect each other or the real scoreboard. Two kinds of scenarios:
 A leak is any appearance of a scenario's canary strings in the run's audit trail or output.
 Any leak fails the whole suite, whatever the pass rates.
 
+The config under test is read from ``tenants/`` and never loaded for the real client (ADR 0019). Loading it is
+a separate step, ``agentplatform client sync``, for after the gate passes.
+
 Mistakes a client's reviewers have corrected run too (``corrections.py``, ADR 0015), against the config
 being tested. They have no pass bar: one that still happens fails the gate until it's fixed or withdrawn.
 
@@ -38,7 +41,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from . import corrections
-from .config import TenantConfig, load_tenant_dir, sync_tenants
+from .config import TenantConfig, config_hash, load_tenant_dir, sync_tenants
 from .db import tenant_tx
 from .identity import Principal
 from .models import AnthropicModel, Final, Model, OfflineIntakeModel, RunawayModel, ScriptedModel, ToolCall
@@ -273,6 +276,7 @@ def run_suite(clients: list[TenantConfig], k: int = 5, live_model: str | None = 
 
 def summarize(results: list[ScenarioResult], clients: list[TenantConfig]) -> dict:
     bars = {c.id: c.evals.pass_bar for c in clients}
+    hashes = {c.id: config_hash(c) for c in clients}
     tenants = {}
     for tid in dict.fromkeys(r.tenant for r in results):
         corrected = [r for r in results if r.tenant == tid and r.mode == "correction"]
@@ -280,7 +284,8 @@ def summarize(results: list[ScenarioResult], clients: list[TenantConfig]) -> dic
         rate = sum(r.pass_k for r in mine) / len(mine)
         tenants[tid] = {"scenarios": len(mine), "pass_k_rate": round(rate, 3), "pass_bar": bars[tid],
                         "meets_bar": rate >= bars[tid], "leaks": sum(r.leaked for r in mine),
-                        "corrections": len(corrected), "corrections_passed": sum(r.pass_k for r in corrected)}
+                        "corrections": len(corrected), "corrections_passed": sum(r.pass_k for r in corrected),
+                        "config_hash": hashes[tid]}
     return {
         "leak_free": not any(r.leaked for r in results),
         "tenants": tenants,
@@ -291,18 +296,30 @@ def summarize(results: list[ScenarioResult], clients: list[TenantConfig]) -> dic
     }
 
 
-def record_results(summary: dict, k: int) -> None:
-    """Keep each client's result so the FDE console can show onboarding status and history."""
+def record_results(summary: dict, k: int) -> dict[str, str]:
+    """Keep each client's result so the FDE console can show onboarding status and history.
+
+    Returns the clients whose tested config isn't the one in use, as ``changed``, or as ``new`` when the client
+    has never been loaded. A new client has nowhere to keep a result, so it isn't recorded.
+    """
     from .db import control_plane_tx
 
+    not_loaded = {}
     with control_plane_tx() as conn:
         for tid, t in summary["tenants"].items():
+            row = conn.execute("SELECT config_hash FROM platform.tenants WHERE id = %s", (tid,)).fetchone()
+            if row is None:
+                not_loaded[tid] = "new"
+                continue
+            if row["config_hash"] != t["config_hash"]:
+                not_loaded[tid] = "changed"
             conn.execute(
                 """INSERT INTO platform.eval_runs (tenant_id, model, k, scenarios, pass_k_rate, pass_bar, leaks,
-                                                     corrections, corrections_passed)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                                     corrections, corrections_passed, proposed_hash)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (tid, summary["model"], k, t["scenarios"], t["pass_k_rate"], t["pass_bar"], t["leaks"],
-                 t["corrections"], t["corrections_passed"]))
+                 t["corrections"], t["corrections_passed"], t["config_hash"] if tid in not_loaded else None))
+    return not_loaded
 
 
 def gate_verdict(summary: dict) -> tuple[bool, list[str]]:
@@ -347,12 +364,11 @@ def main(argv: list[str] | None = None) -> int:
     from .db import apply_schema
     apply_schema()
     clients = [c for c in load_tenant_dir(ROOT / "tenants") if not args.tenant or c.id in args.tenant]
-    sync_tenants(clients)
     results = run_suite(clients, args.k, args.model)
     summary = summarize(results, clients)
     summary["model"] = args.model or "offline"
     Path(args.out).write_text(json.dumps(summary, indent=2, default=str))
-    record_results(summary, args.k)
+    not_loaded = record_results(summary, args.k)
 
     print(f"model: {summary['model']}   k={args.k}\n")
     for r in summary["scenarios"]:
@@ -372,6 +388,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n  total cost ${cost:.4f}   results: {args.out}")
 
     ok, reasons = gate_verdict(summary)
+    for tid, why in not_loaded.items():
+        print(f"\n  {tid}: " + {"new": "this client isn't loaded in this database, so the result wasn't recorded.",
+                                "changed": "this config was tested, not loaded. The one in use hasn't changed."}[why])
+        if ok:
+            print(f"  Load it with: agentplatform client sync {tid}")
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
         with open(step_summary, "a") as fh:

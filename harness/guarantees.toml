@@ -157,6 +157,15 @@ replace = "leaked = []"
 test = "tests/test_evals.py::test_leak_detector_flags_a_canary_that_reaches_the_run"
 
 [[break]]
+guarantee = "eval gate"
+name = "testing a config puts it in use"
+file = "agentplatform/evals.py"
+find = "    results = run_suite(clients, args.k, args.model)"
+replace = """    sync_tenants(clients)
+    results = run_suite(clients, args.k, args.model)"""
+test = "tests/test_eval_loading.py::test_a_config_that_fails_the_gate_is_never_in_use"
+
+[[break]]
 guarantee = "context graph"
 name = "the graph ignores who is asking"
 file = "agentplatform/graph.py"

@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import policy, sandbox
+from . import fallback, policy, sandbox
 from .config import TenantConfig
 from .db import tenant_tx
 from .identity import Principal, mint_run_credential, verify_run_credential
@@ -109,8 +109,11 @@ def _audit(tenant_id: str, **event) -> None:
 
 def drive(cfg: TenantConfig, *, system: str, task: str, tools: list[dict], model: Model,
           decide: Callable[[ToolCall], policy.Decision], execute: Callable[[ToolCall], sandbox.Outcome],
-          record: Callable[..., None], elapsed: Callable[[], float]) -> Outcome:
-    """The loop: propose, charge the budget, decide, run, record. It touches nothing it isn't given."""
+          record: Callable[..., None], elapsed: Callable[[], float], backup: Model | None = None) -> Outcome:
+    """The loop: propose, charge the budget, decide, run, record. It touches nothing it isn't given.
+
+    ``backup`` takes over, once, if the model fails. The run then always goes to review.
+    """
     b = cfg.budgets
     price_in = Decimal(str(cfg.model.usd_per_mtok_input)) / 1_000_000
     price_out = Decimal(str(cfg.model.usd_per_mtok_output)) / 1_000_000
@@ -131,6 +134,11 @@ def drive(cfg: TenantConfig, *, system: str, task: str, tools: list[dict], model
         try:
             step = model.step(messages, tools)
         except ModelError as exc:
+            if backup is not None:
+                record(event_type="model_fallback", reason=str(exc)[:500], context={"to": fallback.NAME})
+                review_reasons.append(fallback.REASON)
+                model, backup = backup, None
+                continue
             status, stop_reason = "failed", f"model error: {exc}"[:500]
             break
         steps += 1
@@ -141,8 +149,10 @@ def drive(cfg: TenantConfig, *, system: str, task: str, tools: list[dict], model
         # What the model proposed is recorded before anything is decided, so a run that stops here keeps it.
         proposed = ({"final": step.action.text} if isinstance(step.action, Final)
                     else {"tool": step.action.name, "args": step.action.args})
+        by = {"by": fallback.NAME} if fallback.REASON in review_reasons else {}
         record(event_type="model_step", tokens=step_tokens, cost_usd=step_cost,
-               context={"proposed": proposed, "input_tokens": step.input_tokens, "output_tokens": step.output_tokens})
+               context={"proposed": proposed, "input_tokens": step.input_tokens,
+                        "output_tokens": step.output_tokens} | by)
 
         if tokens > b.max_tokens_per_run:
             status, stop_reason = "stopped_budget", f"token budget {b.max_tokens_per_run} exceeded"
@@ -235,7 +245,8 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model,
                                 sandbox.Limits.from_budgets(cfg.budgets))
 
     end = drive(cfg, system=system, task=task, tools=tool_specs, model=model,
-                decide=decide, execute=execute, record=record, elapsed=elapsed)
+                decide=decide, execute=execute, record=record, elapsed=elapsed,
+                backup=fallback.for_agent(cfg, agent))
 
     with tenant_tx(cfg.id) as conn:
         conn.execute(

@@ -136,6 +136,7 @@ def _sandbox(cfg: TenantConfig) -> TenantConfig:
     raw["kind"] = "eval"
     raw["sso"] = None  # sandboxes never take sign-ins, and an issuer belongs to one tenant
     raw["ingest"] = None  # nor real messages
+    raw["model"]["fallback"] = None  # evals judge the model, so one that is down must fail
     sandbox = TenantConfig.model_validate(raw)
     sync_tenants([sandbox])
     return sandbox

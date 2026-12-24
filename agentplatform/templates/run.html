@@ -16,7 +16,7 @@
     <td>{{ e.event_type }}</td>
     <td>{{ e.tool or "" }}</td>
     <td>{% if e.decision %}<span class="pill {{ e.decision }}">{{ e.decision }}</span>{% endif %}
-        {% if e.reason and e.decision == "deny" %}<br><span class="sub">{{ e.reason }}</span>{% endif %}</td>
+        {% if e.reason and (e.decision == "deny" or e.event_type == "model_fallback") %}<br><span class="sub">{{ e.reason }}</span>{% endif %}</td>
     <td><pre>{{ e.input_text }}</pre></td>
     <td><pre>{{ e.result_text }}</pre></td>
     <td class="n">{{ e.tokens or "" }}</td>

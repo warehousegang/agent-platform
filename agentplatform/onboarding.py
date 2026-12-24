@@ -13,6 +13,7 @@ import yaml
 from pydantic import ValidationError
 
 from .config import TenantConfig
+from .fallback import RULES
 from .registry import load_all
 
 
@@ -94,6 +95,9 @@ def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None,
     if cfg.model.provider != "offline" and cfg.budgets.max_tokens_per_run < 20000:
         out.append(Finding("warning", f"token budget {cfg.budgets.max_tokens_per_run} is low for a real model",
                            "live runs resend the whole conversation each step; 30000 is a tested starting point"))
+    if cfg.model.fallback and not any(a in RULES for a, c in cfg.agents.items() if c.enabled):
+        out.append(Finding("warning", "model.fallback is on, but no enabled agent has rules to fall back to",
+                           f"remove it, or enable one of: {', '.join(sorted(RULES))}"))
     if not cfg.value.baseline_source.strip():
         out.append(Finding("warning", "the value scoreboard's minutes have no stated source",
                            "set value.baseline_source, e.g. 'timed 20 documents with the client on 2026-12-01'"))

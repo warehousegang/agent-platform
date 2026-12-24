@@ -406,3 +406,42 @@ GRANT USAGE ON SEQUENCE platform.run_corrections_id_seq TO app_runtime;
 -- Counts only, for the onboarding console.
 ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS corrections integer NOT NULL DEFAULT 0;
 ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS corrections_passed integer NOT NULL DEFAULT 0;
+
+-- ==== FAC-168: ingest (ADR 0016) ====
+-- A run started for one document may see only that one. tenant_tx sets the scope from the run credential;
+-- unset means no extra limit. RESTRICTIVE, so it narrows tenant_isolation and can never widen it.
+DROP POLICY IF EXISTS document_scope ON platform.documents;
+CREATE POLICY document_scope ON platform.documents AS RESTRICTIVE FOR SELECT TO app_runtime
+  USING (coalesce(current_setting('app.document_scope', true), '') = ''
+         OR id::text = ANY (string_to_array(current_setting('app.document_scope', true), ',')));
+
+-- One row per message received, so a message delivered twice is processed once.
+CREATE TABLE IF NOT EXISTS platform.ingests (
+  id           bigserial PRIMARY KEY,
+  tenant_id    text NOT NULL REFERENCES platform.tenants(id) DEFAULT platform.current_tenant(),
+  message_id   text NOT NULL CHECK (length(message_id) BETWEEN 1 AND 500),
+  content_hash text NOT NULL,
+  document_id  uuid REFERENCES platform.documents(id),
+  run_id       uuid REFERENCES platform.runs(id),   -- NULL while an attempt is under way
+  attempts     integer NOT NULL DEFAULT 1,
+  claimed_at   timestamptz NOT NULL DEFAULT now(),
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS ingests_recent_idx ON platform.ingests (tenant_id, created_at);
+ALTER TABLE platform.ingests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.ingests FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON platform.ingests;
+CREATE POLICY tenant_isolation ON platform.ingests
+  USING (tenant_id = platform.current_tenant())
+  WITH CHECK (tenant_id = platform.current_tenant()  -- and it can only point at the same client's rows
+    AND (document_id IS NULL OR EXISTS (SELECT 1 FROM platform.documents d WHERE d.id = document_id))
+    AND (run_id IS NULL OR EXISTS (SELECT 1 FROM platform.runs r WHERE r.id = run_id)));
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.ingests';
+  EXECUTE format('CREATE POLICY control_plane ON platform.ingests TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+GRANT SELECT, INSERT ON platform.ingests TO app_runtime;
+GRANT UPDATE (document_id, run_id, attempts, claimed_at) ON platform.ingests TO app_runtime;
+GRANT USAGE ON SEQUENCE platform.ingests_id_seq TO app_runtime;

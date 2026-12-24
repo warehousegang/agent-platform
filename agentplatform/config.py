@@ -96,6 +96,17 @@ class ConnectorConfig(BaseModel, extra="forbid"):
     eval_secret: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{2,80}$")
 
 
+class IngestConfig(BaseModel, extra="forbid"):
+    """Emails and webhooks that start runs for this client (ADR 0016)."""
+
+    # The NAME of an environment variable holding the client's token. Never the token itself.
+    secret: str = Field(pattern=r"^INGEST_TOKEN_[A-Z0-9_]{2,60}$")
+    run_as: str  # a user declared below; runs get this user's roles
+    agent: str = "document_intake"
+    acl_roles: list[str] | None = Field(default=None, min_length=1)  # who may read what arrives; default: every reader
+    max_per_hour: int = Field(default=60, ge=1, le=10_000)
+
+
 class UserConfig(BaseModel):
     id: str
     email: str
@@ -173,6 +184,14 @@ class TenantConfig(BaseModel):
 
     sso: SSOConfig | None = None
     connectors: dict[str, ConnectorConfig] = {}  # connector name -> per-client settings
+    ingest: IngestConfig | None = None
+
+    @model_validator(mode="after")
+    def ingest_readers_exist(self) -> TenantConfig:
+        unknown = set((self.ingest and self.ingest.acl_roles) or []) - set(self.roles.get("read_document", []))
+        if unknown:
+            raise ValueError(f"ingest.acl_roles may not read documents: {sorted(unknown)}")
+        return self
 
     @field_validator("id")
     @classmethod
@@ -183,8 +202,8 @@ class TenantConfig(BaseModel):
 
     def public_json(self) -> dict:
         """Config as stored in the control plane (users live in their own table)."""
-        # sso is left out when unset, so configs without it hash the same as before it existed
-        return self.model_dump(exclude={"users"} | ({"sso"} if self.sso is None else set()))
+        # sso and ingest are left out when unset, so configs without them hash the same as before they existed
+        return self.model_dump(exclude={"users"} | {k for k in ("sso", "ingest") if getattr(self, k) is None})
 
 
 def load_tenant_file(path: Path) -> TenantConfig:
@@ -194,6 +213,7 @@ def load_tenant_file(path: Path) -> TenantConfig:
 def load_tenant_dir(directory: Path) -> list[TenantConfig]:
     configs = [load_tenant_file(p) for p in sorted(Path(directory).glob("*.yaml"))]
     check_unique_issuers(configs)
+    check_unique_ingest(configs)
     return configs
 
 
@@ -213,11 +233,21 @@ def check_unique_issuers(configs: list[TenantConfig]) -> None:
         seen[key] = cfg.id
 
 
+def check_unique_ingest(configs: list[TenantConfig]) -> None:
+    """Each client has its own ingest token. A shared one would let a client write into another."""
+    seen: dict[str, str] = {}
+    for cfg in configs:
+        if cfg.ingest and seen.setdefault(cfg.ingest.secret, cfg.id) != cfg.id:
+            raise ValueError(f"ingest secret {cfg.ingest.secret} is used by both "
+                             f"'{seen[cfg.ingest.secret]}' and '{cfg.id}'")
+
+
 def sync_tenants(configs: list[TenantConfig]) -> list[str]:
     """Push tenant config from files into the control plane tables. Idempotent."""
     from .db import control_plane_tx
 
     check_unique_issuers(configs)
+    check_unique_ingest(configs)
     changed = []
     with control_plane_tx() as conn:
         for cfg in configs:
@@ -228,6 +258,12 @@ def sync_tenants(configs: list[TenantConfig]) -> list[str]:
                     (cfg.id, _issuer_key(cfg.sso.issuer))).fetchone()
                 if taken:
                     raise ValueError(f"SSO issuer {cfg.sso.issuer} already belongs to '{taken['id']}'")
+            if cfg.ingest is not None:
+                taken = conn.execute(
+                    "SELECT id FROM platform.tenants WHERE id <> %s AND config->'ingest'->>'secret' = %s",
+                    (cfg.id, cfg.ingest.secret)).fetchone()
+                if taken:
+                    raise ValueError(f"ingest secret {cfg.ingest.secret} already belongs to '{taken['id']}'")
             body = cfg.public_json()
             digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
             row = conn.execute(

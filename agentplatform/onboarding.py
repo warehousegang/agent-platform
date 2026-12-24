@@ -69,6 +69,17 @@ def check_config(cfg: TenantConfig, scenarios_dir: Path | None = None,
         out.append(Finding("warning", "no role can ingest documents",
                            "add roles: {ingest_documents: [<role>]}"))
 
+    if cfg.ingest is not None:
+        held = user_roles.get(cfg.ingest.run_as)
+        if held is None:
+            out.append(Finding("error", f"ingest.run_as is '{cfg.ingest.run_as}', who isn't a user",
+                               "add a service user under users: with only the roles intake needs"))
+        elif not held & set(cfg.roles.get("ingest_documents", [])):
+            out.append(Finding("error", f"'{cfg.ingest.run_as}' may not ingest documents",
+                               "give them a role listed under roles.ingest_documents"))
+        if cfg.ingest.agent not in cfg.agents or not cfg.agents[cfg.ingest.agent].enabled:
+            out.append(Finding("error", f"ingest.agent '{cfg.ingest.agent}' isn't enabled", "enable it under agents:"))
+
     review_roles = set(cfg.roles.get("review_runs", []))
     reviewers = [r for r in user_roles.values() if r & review_roles]
     if cfg.users and not reviewers:

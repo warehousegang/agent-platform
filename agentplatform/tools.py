@@ -34,10 +34,12 @@ def _search_documents(cred: RunCredential, conn, args: SearchArgs) -> dict:
                   ts_rank(search, websearch_to_tsquery('english', %(q)s)) AS rank
              FROM platform.documents
             WHERE acl_roles && %(roles)s                -- permission filter first
-              AND search @@ websearch_to_tsquery('english', %(q)s)
+              -- a run limited to certain documents finds them whatever it searches for; RLS hides the rest
+              AND (%(scoped)s OR search @@ websearch_to_tsquery('english', %(q)s))
             ORDER BY rank DESC, created_at DESC
             LIMIT %(limit)s""",
-        {"q": args.query, "roles": list(cred.roles), "limit": args.limit},
+        {"q": args.query, "roles": list(cred.roles), "limit": args.limit,
+         "scoped": cred.documents is not None},
     ).fetchall()
     return {"status": "ok", "results": [{k: r[k] for k in ("id", "title", "snippet")} for r in rows]}
 

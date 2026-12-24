@@ -12,7 +12,7 @@ Two connection paths, on purpose:
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 
 import psycopg
@@ -30,12 +30,17 @@ def _dsn(env: str) -> str:
 
 
 @contextmanager
-def tenant_tx(tenant_id: str) -> Iterator[psycopg.Connection]:
-    """A transaction in which only ``tenant_id``'s rows exist."""
+def tenant_tx(tenant_id: str, documents: Collection[str] | None = None) -> Iterator[psycopg.Connection]:
+    """A transaction in which only ``tenant_id``'s rows exist.
+
+    ``documents`` also hides every document not in it, by row-level security, so no tool can forget to.
+    """
     if not tenant_id or tenant_id == "*":
         raise ValueError("a concrete tenant id is required")
     with psycopg.connect(_dsn(RUNTIME_DSN_ENV), row_factory=dict_row) as conn, conn.transaction():
         conn.execute("SELECT set_config('app.tenant_id', %s, true)", (tenant_id,))
+        if documents is not None:
+            conn.execute("SELECT set_config('app.document_scope', %s, true)", (",".join(sorted(documents)) or "none",))
         yield conn
 
 

@@ -76,7 +76,7 @@ def run_tool(cred: RunCredential, name: str, args: dict, limits: Limits) -> Outc
     if mode() == "inprocess":
         tool = TOOLS[name]
         parsed = tool.args_model.model_validate(args)
-        with tenant_tx(cred.tenant_id) as conn:
+        with tenant_tx(cred.tenant_id, cred.documents) as conn:
             return Outcome(graph.run_with_links(cred, conn, tool, parsed))
 
     request = {"credential": cred.token, "tool": name, "args": args}

@@ -43,6 +43,7 @@
 | Policy engine | The model choosing a tenant or user through arguments |
 | Run credential | Tools trusting anything but a signed, scoped, short-lived grant |
 | Row-level security (FORCE) | Any query, from any code path, touching another tenant's rows |
+| Document limit (restrictive RLS) | A run started for one document reading any other (ADR 0016) |
 | `app_runtime` role | The runtime bypassing RLS or editing the audit log |
 | Audit trigger | Anyone, including the owner, rewriting history |
 

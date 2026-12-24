@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
@@ -23,11 +25,13 @@ def _mount_pages() -> None:
     from fastapi.staticfiles import StaticFiles
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
+    from .ingest import router as ingest_router
     from .sso import router as sso_router
     from .web import router, templates
 
     app.include_router(router)
     app.include_router(sso_router)
+    app.include_router(ingest_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.exception_handler(StarletteHTTPException)
@@ -75,6 +79,7 @@ class DocumentIn(BaseModel, extra="forbid"):
 class RunIn(BaseModel, extra="forbid"):
     agent: str
     task: str = Field(min_length=1, max_length=500)
+    document_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=50)  # limit the run to these
 
 
 @app.post("/v1/documents", status_code=201)
@@ -83,6 +88,10 @@ def add_document(doc: DocumentIn, p: Principal = Depends(tenant_principal)) -> d
     if not p.roles & set(cfg.roles.get("ingest_documents", [])):
         raise HTTPException(403, "role may not ingest documents")
     with tenant_tx(p.tenant_id) as conn:
+        known = {r for roles in cfg.roles.values() for r in roles}
+        known |= {r for u in conn.execute("SELECT roles FROM platform.users") for r in u["roles"]}
+        if unknown := sorted(set(doc.acl_roles) - known):
+            raise HTTPException(422, f"acl_roles has roles this company doesn't use: {', '.join(unknown)[:200]}")
         row = conn.execute(
             "INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s) RETURNING id::text",
             (doc.title, doc.body, doc.acl_roles)).fetchone()
@@ -93,7 +102,8 @@ def add_document(doc: DocumentIn, p: Principal = Depends(tenant_principal)) -> d
 def create_run(body: RunIn, p: Principal = Depends(tenant_principal)) -> dict:
     try:
         model = build_model(load_tenant_config(p.tenant_id).model)
-        result = run_agent(p, body.agent, body.task, model)
+        result = run_agent(p, body.agent, body.task, model,
+                           frozenset(map(str, body.document_ids)) if body.document_ids else None)
     except AgentNotAllowed as exc:
         raise HTTPException(403, str(exc)) from exc
     return result.__dict__

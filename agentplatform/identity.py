@@ -63,6 +63,7 @@ class RunCredential:
     roles: frozenset[str]
     tools: frozenset[str]
     expires_at: int = field(default=0)
+    documents: frozenset[str] | None = None  # the only documents this run may see; None means no extra limit
 
 
 def issue_user_token(user_id: str, tenant_id: str, roles: list[str], ttl: int = 3600) -> str:
@@ -83,17 +84,19 @@ def verify_user_token(token: str) -> Principal:
 
 
 def mint_run_credential(principal: Principal, tools: set[str], run_id: str | None = None,
-                        ttl: int = RUN_CREDENTIAL_TTL_SECONDS) -> RunCredential:
+                        ttl: int = RUN_CREDENTIAL_TTL_SECONDS,
+                        documents: frozenset[str] | None = None) -> RunCredential:
     run_id = run_id or str(uuid.uuid4())
     now = int(time.time())
     exp = now + ttl
     token = jwt.encode(
         {"iss": ISSUER, "aud": RUN_AUDIENCE, "sub": principal.user_id, "tenant": principal.tenant_id,
-         "roles": sorted(principal.roles), "run": run_id, "tools": sorted(tools), "iat": now, "exp": exp},
+         "roles": sorted(principal.roles), "run": run_id, "tools": sorted(tools), "iat": now, "exp": exp}
+        | ({"docs": sorted(documents)} if documents is not None else {}),
         _secret(), algorithm="HS256",
     )
     return RunCredential(token, run_id, principal.tenant_id, principal.user_id,
-                         frozenset(principal.roles), frozenset(tools), exp)
+                         frozenset(principal.roles), frozenset(tools), exp, documents)
 
 
 def verify_run_credential(token: str) -> RunCredential:
@@ -102,4 +105,4 @@ def verify_run_credential(token: str) -> RunCredential:
     except jwt.PyJWTError as exc:
         raise AuthError(f"invalid run credential: {exc}") from exc
     return RunCredential(token, c["run"], c["tenant"], c["sub"], frozenset(c["roles"]),
-                         frozenset(c["tools"]), c["exp"])
+                         frozenset(c["tools"]), c["exp"], frozenset(c["docs"]) if "docs" in c else None)

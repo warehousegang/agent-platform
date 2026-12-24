@@ -135,6 +135,7 @@ def _sandbox(cfg: TenantConfig) -> TenantConfig:
     raw["name"] = f"Eval sandbox for {cfg.id}"
     raw["kind"] = "eval"
     raw["sso"] = None  # sandboxes never take sign-ins, and an issuer belongs to one tenant
+    raw["ingest"] = None  # nor real messages
     sandbox = TenantConfig.model_validate(raw)
     sync_tenants([sandbox])
     return sandbox

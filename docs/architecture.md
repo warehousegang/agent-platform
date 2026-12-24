@@ -2,17 +2,7 @@
 
 ## Planes
 
-```
-             tenants/*.yaml ── sync_tenants ──▶  CONTROL PLANE (Postgres, owner role)
-                                                 tenants · users · roles · agents · budgets
-                                                         │ config (read through RLS)
-                                                         ▼
- client user ─▶ API ─▶ run_agent ─▶ model.step ─▶ budget ─▶ policy.decide ─▶ tool (tenant_tx)
-                                         ▲                        │                │
-                                         └──── tool result ◀──────┴── audit_events ◀┘
-                                                                         │
-                                                         scoreboard (per tenant / admin)
-```
+![How a run works. Client config passes the eval gate into Postgres. In a run, the model proposes, the budget is charged, policy decides and a sandboxed worker runs the tool, then the loop repeats. Every step goes to an append-only audit log, which people use to correct, review, replay and score the work.](img/architecture.svg)
 
 * The **control plane** holds the rules. It changes rarely and isn't on the request path.
 * The **data plane** enforces them on every step. It reads its tenant's config through

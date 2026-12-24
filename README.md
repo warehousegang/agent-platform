@@ -39,6 +39,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 
 | Claim | Where it's tested |
 |---|---|
+| Breaking any of the ten guarantees on purpose makes a named test fail, checked on every pull request | `harness/prove.py`, `tests/test_harness.py`, [ADR 0017](docs/adr/0017-coding-agent-harness.md) |
 | A tenant can only ever see its own rows, even through a direct lookup by id | `tests/test_tenant_isolation.py` |
 | With no tenant bound, the runtime sees nothing (fails closed) | `test_no_tenant_bound_means_no_rows` |
 | A prompt-injected model can't reach another tenant, the attempt is logged, and the run goes to review | `test_injected_document_cannot_reach_another_tenant` |
@@ -250,6 +251,19 @@ contract tests pass, a live client uses it with no leaks in its latest evals, it
 has a README section, and the reviewer isn't the owner. Every review goes on an append-only record
 shown on `/fde/catalog`. See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
 docstring.
+
+## Working on this repo with coding agents
+
+Agents write most of the changes here, so the rules in [AGENTS.md](AGENTS.md) are checked
+([ADR 0017](docs/adr/0017-coding-agent-harness.md)):
+
+```bash
+python harness/check.py   # did this branch edit a test, relax a database rule or change the rules?
+python harness/prove.py   # break each guarantee on purpose; a named test has to fail
+```
+
+CI runs both on every pull request. The first uses main's copy of the rules, so a pull request can't loosen
+the rules it's checked against. A red check means a person decides.
 
 ## How it's put together
 

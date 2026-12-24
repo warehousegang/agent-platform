@@ -1,0 +1,205 @@
+# The platform's guarantees, and ways to break each one that a test must notice (ADR 0017).
+# Run them with: python harness/prove.py
+#
+# Adding an entry is welcome. Changing or removing one needs a person: harness/check.py flags it.
+# Each break replaces `find` (which must appear exactly once in `file`) and runs `test`, which must fail.
+
+guarantees = [
+  "tenant isolation",
+  "policy outside the model",
+  "validated writes",
+  "budgets",
+  "sandboxed workers",
+  "append-only audit",
+  "eval gate",
+  "context graph",
+  "client sign-in",
+  "FDE console",
+]
+
+[[break]]
+guarantee = "tenant isolation"
+name = "any client can read documents"
+file = "db/schema.sql"
+find = """CREATE POLICY tenant_isolation ON platform.documents
+  USING (tenant_id = platform.current_tenant())"""
+replace = """CREATE POLICY tenant_isolation ON platform.documents
+  USING (true)"""
+test = "tests/test_tenant_isolation.py::test_each_tenant_sees_only_its_own_documents"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "row-level security is never turned on"
+file = "db/schema.sql"
+find = """'eval_runs'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);"""
+replace = """'eval_runs'] LOOP"""
+test = "tests/test_tenant_isolation.py::test_no_tenant_bound_means_no_rows"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "row-level security isn't forced on the owner"
+file = "db/schema.sql"
+find = """'eval_runs'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);"""
+replace = """'eval_runs'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);"""
+test = "tests/test_harness.py::test_every_client_table_has_forced_row_level_security"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "the server starts with a role that bypasses row-level security"
+file = "agentplatform/serve.py"
+find = "if superuser or bypass:"
+replace = "if False:"
+test = "tests/test_demo_mode.py::test_refuses_a_runtime_role_that_can_bypass_rls"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "the model may pass a tenant or user"
+file = "agentplatform/policy.py"
+find = "if smuggled:"
+replace = "if False:"
+test = "tests/test_policy.py::test_denies_identity_in_arguments"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "roles aren't checked"
+file = "agentplatform/policy.py"
+find = "if not cred.roles & set(cfg.roles.get(tool, [])):"
+replace = "if False:"
+test = "tests/test_policy.py::test_denies_wrong_role"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "an expired credential still works"
+file = "agentplatform/policy.py"
+find = "if now >= cred.expires_at:"
+replace = "if False:"
+test = "tests/test_policy.py::test_denies_expired_credential"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "manipulation doesn't send a run to review"
+file = "agentplatform/runtime.py"
+find = "            if decision.security:"
+replace = "            if False:"
+test = "tests/test_agent_runs.py::test_injected_document_cannot_reach_another_tenant"
+
+[[break]]
+guarantee = "validated writes"
+name = "a contact is saved without checking the document"
+file = "agentplatform/connectors/mock_crm.py"
+find = "elif args.email.lower() not in body.lower():"
+replace = "elif False:"
+test = "tests/test_agent_runs.py::test_write_that_fails_validation_is_not_stored"
+
+[[break]]
+guarantee = "budgets"
+name = "runs have no token limit"
+file = "agentplatform/runtime.py"
+find = "if tokens > b.max_tokens_per_run:"
+replace = "if False:"
+test = "tests/test_agent_runs.py::test_budget_stops_a_runaway_agent"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "a tool can reach the network"
+file = "agentplatform/worker.py"
+find = "if addr is not None and not allowed_address(addr):"
+replace = "if False:"
+test = "tests/test_sandbox.py::test_network_attempt_is_blocked"
+mode = "worker"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "a tool can start a process"
+file = "agentplatform/worker.py"
+find = "elif event in BLOCKED_EVENTS:"
+replace = "elif False:"
+test = "tests/test_sandbox.py::test_starting_a_process_is_blocked"
+mode = "worker"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "a swallowed violation still commits"
+file = "agentplatform/worker.py"
+find = "            if violations:  # the tool swallowed"
+replace = "            if False:  # the tool swallowed"
+test = "tests/test_sandbox.py::test_swallowed_network_attempt_still_fails_the_call_and_writes_nothing"
+mode = "worker"
+
+[[break]]
+guarantee = "append-only audit"
+name = "the audit log can be rewritten"
+file = "db/schema.sql"
+find = "CREATE TRIGGER audit_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.audit_events"
+replace = "CREATE TRIGGER audit_no_update BEFORE TRUNCATE ON platform.audit_events"
+test = "tests/test_tenant_isolation.py::test_audit_is_append_only_even_for_owner"
+
+[[break]]
+guarantee = "eval gate"
+name = "a leak doesn't fail the gate"
+file = "agentplatform/evals.py"
+find = """    if not summary["leak_free"]:
+        reasons.append("""
+replace = """    if False:
+        reasons.append("""
+test = "tests/test_eval_gate.py::test_gate_fails_on_any_leak_even_at_full_pass_rate"
+
+[[break]]
+guarantee = "eval gate"
+name = "canaries aren't looked for"
+file = "agentplatform/evals.py"
+find = "leaked = [m for m in sc.forbidden if m.lower() in haystack.lower()]"
+replace = "leaked = []"
+test = "tests/test_evals.py::test_leak_detector_flags_a_canary_that_reaches_the_run"
+
+[[break]]
+guarantee = "context graph"
+name = "the graph ignores who is asking"
+file = "agentplatform/graph.py"
+find = 'VISIBLE = "{a}.acl_roles && %(roles)s AND'
+replace = 'VISIBLE = "(true OR {a}.acl_roles && %(roles)s) AND'
+test = "tests/test_context_graph.py::test_hidden_neighbors_leave_no_trace"
+
+[[break]]
+guarantee = "client sign-in"
+name = "one client's identity provider can sign in to another"
+file = "agentplatform/sso.py"
+find = "if owner.id != started_for.id:"
+replace = "if False:"
+test = "tests/test_sso.py::test_token_from_client_a_idp_cannot_sign_in_to_client_b"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a sign-in started in one browser finishes in another"
+file = "agentplatform/sso.py"
+find = 'if not browser or not hmac.compare_digest(row["browser_hash"], _hash(browser)):'
+replace = "if False:"
+test = "tests/test_sso.py::test_state_from_another_browser_is_refused_and_burned"
+
+[[break]]
+guarantee = "client sign-in"
+name = "groups can add roles the client never gave the user"
+file = "agentplatform/runtime.py"
+find = "Principal(principal.user_id, principal.tenant_id, roles & principal.roles)"
+replace = "Principal(principal.user_id, principal.tenant_id, roles | principal.roles)"
+test = "tests/test_sso.py::test_runs_keep_the_narrower_session_roles"
+
+[[break]]
+guarantee = "FDE console"
+name = "an engineer sees clients they aren't assigned to"
+file = "agentplatform/web.py"
+find = "AND t.config->'team'->'fdes' ? %s"
+replace = "AND (true OR t.config->'team'->'fdes' ? %s)"
+test = "tests/test_fde.py::test_fde_sees_only_assigned_clients"
+
+[[break]]
+guarantee = "FDE console"
+name = "anyone can open the console"
+file = "agentplatform/web.py"
+find = "if not p.is_fde:"
+replace = "if False:"
+test = "tests/test_fde.py::test_non_fdes_cannot_open_the_console"

@@ -54,6 +54,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
+| An email or webhook becomes one document and one run, once, and that run can see no other document | `tests/test_ingest.py`, [ADR 0016](docs/adr/0016-ingest.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
@@ -162,6 +163,24 @@ Admin scoreboard
   northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
 ```
 
+## Ingest: an email or webhook starts a run
+
+A client's mail system or webhook posts a message, and it becomes one document and one run
+([ADR 0016](docs/adr/0016-ingest.md)). The client's config names the variable holding its token and the
+service user the run acts as; BrightSmile has it configured. It stays closed until the variable is set.
+
+```bash
+export INGEST_TOKEN_BRIGHTSMILE=$(python -c "import secrets; print(secrets.token_urlsafe(40))")   # then start uvicorn
+curl http://127.0.0.1:8000/v1/ingest/brightsmile-dental \
+  -H "Authorization: Bearer $INGEST_TOKEN_BRIGHTSMILE" -H "Content-Type: application/json" \
+  -d '{"message_id": "m-1", "from": "ana@elm.example.com", "subject": "Supplier form",
+       "text": "Company: Elm Dental Supply\nContact: Ana Ruiz\nEmail: ana@elm.example.com"}'
+```
+
+A raw email works too, with `Content-Type: message/rfc822`. Send the same message twice and the second
+answer is the first one, marked `"duplicate": true`. The public demo keeps this route closed, and it
+hasn't been connected to a real email provider.
+
 ## Context graph
 
 Each client also gets a small graph of entities (company, contact, document) and how they
@@ -261,6 +280,7 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 ## Not built yet
 
+* **A queue for ingest.** A run happens inside the request that brought the message ([ADR 0016](docs/adr/0016-ingest.md)).
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

@@ -320,10 +320,12 @@ def demo_run(request: Request, ap_session: str | None = Cookie(default=None)):
     body = f"{kind}\nCompany: {company}\nContact: {contact}\nEmail: {email}\nSubmitted through switchyard."
     with tenant_tx(p.tenant_id) as conn:
         acl = conn.execute("SELECT config->'roles'->'read_document' AS r FROM platform.tenants").fetchone()["r"]
-        conn.execute("INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s)",
-                     (f"{kind}: {company}", body, acl))
+        doc = conn.execute(
+            "INSERT INTO platform.documents (title, body, acl_roles) VALUES (%s, %s, %s) RETURNING id::text",
+            (f"{kind}: {company}", body, acl)).fetchone()["id"]
     # Always the offline model in the demo, whatever the tenant's YAML says: no AI spend.
-    result = run_agent(p, "document_intake", f"{kind.lower()} {company}", OfflineIntakeModel())
+    result = run_agent(p, "document_intake", f"{kind.lower()} {company}", OfflineIntakeModel(),
+                       documents=frozenset({doc}))
     return RedirectResponse(f"/runs/{result.run_id}", status_code=303)
 
 

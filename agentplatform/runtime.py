@@ -188,7 +188,9 @@ def drive(cfg: TenantConfig, *, system: str, task: str, tools: list[dict], model
     return Outcome(status, stop_reason, output, steps, tokens, cost, blocked)
 
 
-def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunResult:
+def run_agent(principal: Principal, agent: str, task: str, model: Model,
+              documents: frozenset[str] | None = None) -> RunResult:
+    """Run an agent for a user. ``documents`` limits the run to those documents, on top of the user's roles."""
     cfg = load_tenant_config(principal.tenant_id)
     with tenant_tx(principal.tenant_id) as conn:
         user = conn.execute("SELECT roles FROM platform.users WHERE id = %s", (principal.user_id,)).fetchone()
@@ -202,7 +204,7 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
     # them (single sign-on maps IdP groups to roles, ADR 0010), never add to them.
     roles = frozenset(user["roles"])
     principal = Principal(principal.user_id, principal.tenant_id, roles & principal.roles)
-    cred = mint_run_credential(principal, set(agent_cfg.tools))
+    cred = mint_run_credential(principal, set(agent_cfg.tools), documents=documents)
     system = system_prompt(cfg, agent)
     tool_specs = [TOOLS[t].spec() for t in agent_cfg.tools if t in TOOLS]
 
@@ -215,7 +217,8 @@ def run_agent(principal: Principal, agent: str, task: str, model: Model) -> RunR
         _audit(cfg.id, run_id=cred.run_id, user_id=principal.user_id, agent=agent, **event)
 
     record(event_type="run_started", input={"task": task},
-           context={"system": system, "tools": tool_specs, "rules": cfg.model_dump(mode="json", include=RULES)})
+           context={"system": system, "tools": tool_specs, "rules": cfg.model_dump(mode="json", include=RULES)}
+           | ({"documents": sorted(documents)} if documents is not None else {}))
 
     started = time.monotonic()
     clock: list[float] = []  # every reading the loop acted on, so a replay sees the same times

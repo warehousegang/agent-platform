@@ -207,7 +207,7 @@ def handle(request: dict, tools: dict, endpoints: tuple) -> dict:
     violations: list[str] = []
     install_guard(endpoints, violations)
     try:
-        with tenant_tx(cred.tenant_id) as conn:  # tenant from the verified credential only
+        with tenant_tx(cred.tenant_id, cred.documents) as conn:  # both from the verified credential only
             result = graph.run_with_links(cred, conn, tool, parsed)  # write + its graph links, one tx
             if violations:  # the tool swallowed the error; still roll back and fail the call
                 raise SandboxViolation(f"sandbox blocked {violations[0]}")

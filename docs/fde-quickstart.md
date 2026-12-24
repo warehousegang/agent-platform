@@ -21,6 +21,16 @@ YAML with the client:
 * **value:** the minutes saved per document, agreed with the client. It drives their scoreboard.
 * **evals.users:** a `writer` and a read-only `reader` persona for the shared scenarios.
 
+To let the client's email or webhook start runs, add this and declare the service user under `users:`
+with a role that may ingest and one that may write. The token itself goes in the host's variables, 32
+characters or more ([ADR 0016](adr/0016-ingest.md)).
+
+```yaml
+ingest:
+  secret: INGEST_TOKEN_ACME     # the variable's name, never the token
+  run_as: intake-bot
+```
+
 ## 2. Check and sync
 
 ```bash

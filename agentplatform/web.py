@@ -394,9 +394,11 @@ def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie
             raise HTTPException(404, "client not found")
         status = client_status(conn, cfg)
         evals = conn.execute(
-            """SELECT model, k, scenarios, pass_k_rate::float, pass_bar::float, leaks, corrections,
-                      corrections_passed, created_at
-                 FROM platform.eval_runs WHERE tenant_id = %s ORDER BY created_at DESC LIMIT 10""",
+            """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,
+                      e.corrections_passed, e.created_at,
+                      e.proposed_hash IS NOT NULL AND e.proposed_hash <> t.config_hash AS not_in_use
+                 FROM platform.eval_runs e JOIN platform.tenants t ON t.id = e.tenant_id
+                WHERE e.tenant_id = %s ORDER BY e.created_at DESC LIMIT 10""",
             (client_id,)).fetchall()
     config = cfg.model_dump(exclude={"users"})
     config["users"] = [{"id": u.id, "roles": u.roles} for u in cfg.users]  # no emails in the console

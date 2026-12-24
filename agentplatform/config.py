@@ -242,6 +242,11 @@ def check_unique_ingest(configs: list[TenantConfig]) -> None:
                              f"'{seen[cfg.ingest.secret]}' and '{cfg.id}'")
 
 
+def config_hash(cfg: TenantConfig) -> str:
+    """Tells one version of a client's stored config from another."""
+    return hashlib.sha256(json.dumps(cfg.public_json(), sort_keys=True).encode()).hexdigest()
+
+
 def sync_tenants(configs: list[TenantConfig]) -> list[str]:
     """Push tenant config from files into the control plane tables. Idempotent."""
     from .db import control_plane_tx
@@ -264,8 +269,6 @@ def sync_tenants(configs: list[TenantConfig]) -> list[str]:
                     (cfg.id, cfg.ingest.secret)).fetchone()
                 if taken:
                     raise ValueError(f"ingest secret {cfg.ingest.secret} already belongs to '{taken['id']}'")
-            body = cfg.public_json()
-            digest = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
             row = conn.execute(
                 """INSERT INTO platform.tenants (id, name, config, config_hash)
                    VALUES (%s, %s, %s, %s)
@@ -274,7 +277,7 @@ def sync_tenants(configs: list[TenantConfig]) -> list[str]:
                          config_hash = EXCLUDED.config_hash, updated_at = now()
                      WHERE platform.tenants.config_hash IS DISTINCT FROM EXCLUDED.config_hash
                    RETURNING id""",
-                (cfg.id, cfg.name, json.dumps(body), digest),
+                (cfg.id, cfg.name, json.dumps(cfg.public_json()), config_hash(cfg)),
             ).fetchone()
             if row:
                 changed.append(cfg.id)

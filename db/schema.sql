@@ -445,3 +445,7 @@ END $$;
 GRANT SELECT, INSERT ON platform.ingests TO app_runtime;
 GRANT UPDATE (document_id, run_id, attempts, claimed_at) ON platform.ingests TO app_runtime;
 GRANT USAGE ON SEQUENCE platform.ingests_id_seq TO app_runtime;
+
+-- ==== FAC-173: evals don't load the config they test (ADR 0019) ====
+-- Set when the config tested wasn't the one in use at the time. NULL means it was.
+ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS proposed_hash text;

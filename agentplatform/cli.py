@@ -3,7 +3,7 @@
     agentplatform client new acme-corp --name "Acme Corp" --fde alex
     agentplatform client check acme-corp        # or --all
     agentplatform client sync acme-corp         # check, then push config to the control plane
-    agentplatform client eval acme-corp -k 3    # run the eval suite for one client
+    agentplatform client eval acme-corp -k 3    # run the eval suite for one client, without loading its config
     agentplatform tool new erp_lookup --owner alex [--writes]
     agentplatform tool promote erp_lookup --reviewer sam   # experimental -> stable, every check must pass
     agentplatform catalog                       # reusable building blocks and who uses them

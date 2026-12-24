@@ -1,0 +1,21 @@
+name: rules
+# pull_request_target runs this file and harness/check.py from main, so a pull request can't change the
+# rules it's checked against. That is only safe because nothing from the pull request is ever run or
+# installed here: check.py reads its commits with git, as text. Don't add a step that does.
+on: pull_request_target
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0               # every branch's commits, so both sides can be compared
+          persist-credentials: false
+      - name: Check the change against AGENTS.md (red means a person decides)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 harness/check.py --base "$BASE_SHA" --head "$HEAD_SHA"

@@ -228,7 +228,7 @@ def test_baseline_is_labeled_as_a_small_sample(workdir):
         assert "stand-in model, so" not in page
         assert "written by the same AI" in page
         # The measured minutes are never mistaken for the client's assumed ones, or no flags for free review.
-        assert "assume\n  12 minutes saved per document" in page and "took 1.00 minutes by hand" in page
+        assert "assume\n  2 minutes saved per document" in page and "took 1.00 minutes by hand" in page
         assert "no review time was\n  measured" in page
     assert "Measured baseline" not in pages("brightsmile-dental", "priya", ("procurement",))[0]
     record_agent(all_right(), model="offline")

@@ -7,7 +7,7 @@
   <div class="card"><div class="k">Clients</div><div class="v">{{ rows|length }}</div></div>
   <div class="card"><div class="k">Runs</div><div class="v">{{ totals.runs }}</div></div>
   <div class="card"><div class="k">Documents saved</div><div class="v">{{ totals.documents_processed }}</div></div>
-  <div class="card"><div class="k">Hours saved, net</div><div class="v">{{ "%.1f"|format(totals.net_minutes_saved / 60) }}</div></div>
+  <div class="card"><div class="k">Hours saved, net</div><div class="v">{{ "%.1f"|format((totals.net_minutes_saved / 60)|round(1) + 0) }}</div></div>
   <div class="card"><div class="k">Errors caught</div><div class="v">{{ totals.errors_caught }}</div></div>
   <div class="card"><div class="k">Model spend</div><div class="v">${{ "%.4f"|format(totals.cost_usd) }}</div></div>
 </div>
@@ -21,7 +21,7 @@
     <td class="n">{{ r.runs }}</td>
     <td class="n">{{ "—" if r.pass_rate is none else "%.0f%%"|format(r.pass_rate * 100) }}</td>
     <td class="n">{{ r.documents_processed }}</td>
-    <td class="n">{{ "%.1f"|format(r.net_minutes_saved / 60) }}<br><span class="pill {{ r.basis.net_minutes_saved.kind }}" title="{{ r.basis.net_minutes_saved.detail }}">{{ r.basis.net_minutes_saved.kind }}</span></td>
+    <td class="n">{{ "%.1f"|format((r.net_minutes_saved / 60)|round(1) + 0) }}<br><span class="pill {{ r.basis.net_minutes_saved.kind }}" title="{{ r.basis.net_minutes_saved.detail }}">{{ r.basis.net_minutes_saved.kind }}</span></td>
     <td class="n">{{ r.errors_caught }}<br><span class="pill {{ r.basis.errors_caught.kind }}" title="{{ r.basis.errors_caught.detail }}">{{ r.basis.errors_caught.kind }}</span></td>
     <td class="n">{{ "—" if r.cost_per_outcome_usd is none else "$%.4f"|format(r.cost_per_outcome_usd) }}<br><span class="pill {{ r.basis.cost_per_outcome_usd.kind }}" title="{{ r.basis.cost_per_outcome_usd.detail }}">{{ r.basis.cost_per_outcome_usd.kind }}</span></td>
     <td class="n">{{ r.needs_review }}</td>

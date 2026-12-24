@@ -29,6 +29,9 @@ $0.0008 a document. The misses were checked against the documents and the key wa
 This is a result about careful reading at speed on one small batch. It isn't a claim about hours saved: 0.25
 minutes is far below the 12 that Northwind's config assumes, and that 12 is invented.
 
+*Later change:* the 12 is now 2. That is closer to what was timed, but it's still a guess, meant to leave room for
+finding the document and opening the CRM, which the test didn't time. It stays labeled as assumed.
+
 ## Consequences
 * It's one person, twenty documents and one batch. It shows the method, not what a client would
   save, and every page that shows it says so.

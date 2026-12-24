@@ -2,7 +2,7 @@
 
 ## Planes
 
-![The whole architecture. An engineer sets up each client's config, which passes the eval gate into Postgres, and connectors go through a tool registry. In a run, the model proposes, the budget is charged, policy decides and a sandboxed worker runs the tool, then the loop repeats. Claude, the client's sign-in, email and CRM sit outside. Every step goes to an append-only audit log, which people use to correct, review, replay and score the work.](img/architecture.svg)
+![The whole architecture. An engineer sets up each client's config, which passes the eval gate into Postgres, and connectors go through a tool registry. The API and pages check who's asking and sign a five-minute pass for the run. In the agent loop, the model proposes, the budget is charged, policy decides and a sandboxed worker runs the tool, then the loop repeats. Claude, the client's sign-in, email and CRM sit outside. The Postgres database holds client data and an append-only audit log of every step, which people use to correct, review, replay and score the work.](img/architecture.svg)
 
 * The **control plane** holds the rules. It changes rarely and isn't on the request path.
 * The **data plane** enforces them on every step. It reads its tenant's config through

@@ -33,3 +33,15 @@ def test_architecture_diagram_shows_every_part():
              "Audit log", "Client data", "Client's systems", "Claude", "Client's CRM",
              "Corrections", "Review queue", "Trail and replay", "Scoreboard"}
     assert parts - labels == set()
+
+
+def test_architecture_diagram_names_every_group():
+    root = ElementTree.parse(ROOT / "docs" / "img" / "architecture.svg").getroot()
+    svg = "{http://www.w3.org/2000/svg}"
+    names = {el.text for el in root.iter(f"{svg}tspan") if el.get("class") == "h"}
+    assert names == {"Before a run: the control plane", "During a run: the data plane", "Agent loop",
+                     "Postgres database", "After a run"}
+    labels = ["".join(el.itertext()) for el in root.iter(f"{svg}text")]
+    assert "API and pages" in labels
+    outside = [el for el in root.iter(f"{svg}rect") if "out" in el.get("class", "").split()]
+    assert labels.count("Outside switchyard") == len(outside) == 3

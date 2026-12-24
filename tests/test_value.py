@@ -211,3 +211,13 @@ def test_upgrade_keeps_scoreboard_history(client, add_doc):
         assert after[figure] == before[figure], figure
     assert after["basis"]["cost_usd"]["kind"] == "simulated"  # an old run is never presented as measured
     assert review(client.id, flag_run(client.id, add_doc), "2").status_code == 303
+
+
+def test_a_small_loss_does_not_show_as_minus_zero(make_tenant, add_doc):
+    cfg = make_tenant(value={**VALUE, "minutes_saved_per_document": 2})
+    save_document(cfg.id, add_doc, n=2)
+    flag_run(cfg.id, add_doc)
+    assert board(cfg.id)["net_minutes_saved"] == -1  # 2 x 2 minutes, less 5 of review
+    pages = [as_user(cfg.id).get("/tenant").text, as_user("platform", "ops", ("platform_admin",)).get("/admin").text]
+    for page in pages:
+        assert "-0.0" not in page and "minus 5 min of review" in page

@@ -9,7 +9,7 @@
     <div class="basis"><span class="pill {{ row.basis[key].kind }}">{{ row.basis[key].kind }}</span> {{ row.basis[key].detail }}</div></div>
 {% endmacro %}
 <div class="cards wide">
-  {{ figure("Hours saved, net", "%.1f"|format(row.net_minutes_saved / 60), "net_minutes_saved") }}
+  {{ figure("Hours saved, net", "%.1f"|format((row.net_minutes_saved / 60)|round(1) + 0), "net_minutes_saved") }}
   {{ figure("Errors caught", row.errors_caught, "errors_caught") }}
   {{ figure("Cost per outcome", "—" if row.cost_per_outcome_usd is none else "$%.4f"|format(row.cost_per_outcome_usd), "cost_per_outcome_usd") }}
   {{ figure("Documents saved", row.documents_processed, "documents_processed") }}

@@ -117,8 +117,8 @@ ones, so a slower, trained clerk would likely make fewer mistakes. The 20 docume
 answer key are invented and were all written by the same AI, so they may suit an AI better than real
 paperwork would. Nothing was flagged, so review time wasn't tested. The agent saved to the mock CRM.
 
-It also isn't the 12 minutes saved per document that Northwind's scoreboard assumes. That number is
-invented, and this test doesn't support it. See [ADR 0013](docs/adr/0013-measured-baseline.md).
+It also isn't the 2 minutes saved per document that Northwind's scoreboard assumes. That number is
+invented, and this test doesn't support it either. See [ADR 0013](docs/adr/0013-measured-baseline.md).
 
 ## Run it
 
@@ -165,7 +165,7 @@ injection attempt    needs_review    blocked=1
 
 Admin scoreboard
   brightsmile-dental   runs=1 pass_rate=1.0 docs=1 blocked=0 minutes_saved=8.0
-  northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
+  northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=4.0
 ```
 
 ## Ingest: an email or webhook starts a run

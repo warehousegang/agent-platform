@@ -12,7 +12,7 @@ budgets:
   max_cost_usd_per_run: 0.05
   max_wall_seconds: 30
 value:
-  minutes_saved_per_document: 12   # dealer application keyed into CRM by hand today
+  minutes_saved_per_document: 2    # keying in one dealer application by hand; a guess, see ADR 0013
   minutes_per_review: 5
   baseline_source: "invented for this fictional client, not measured"
 roles:

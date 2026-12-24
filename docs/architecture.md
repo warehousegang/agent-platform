@@ -2,11 +2,13 @@
 
 ## Planes
 
-![How a run works. Client config passes the eval gate into Postgres. In a run, the model proposes, the budget is charged, policy decides and a sandboxed worker runs the tool, then the loop repeats. Every step goes to an append-only audit log, which people use to correct, review, replay and score the work.](img/architecture.svg)
+![The whole architecture. An engineer sets up each client's config, which passes the eval gate into Postgres, and connectors go through a tool registry. In a run, the model proposes, the budget is charged, policy decides and a sandboxed worker runs the tool, then the loop repeats. Claude, the client's sign-in, email and CRM sit outside. Every step goes to an append-only audit log, which people use to correct, review, replay and score the work.](img/architecture.svg)
 
 * The **control plane** holds the rules. It changes rarely and isn't on the request path.
 * The **data plane** enforces them on every step. It reads its tenant's config through
   row-level security, so a run can't even see another tenant's config.
+* The **model** is Claude or an offline stand-in, set per client. A client can also turn on fixed rules that
+  take over when the model is down; that's off by default (ADR 0018).
 
 ## Request path for one tool call
 
@@ -19,7 +21,7 @@
    identity or tenant, and arguments match the tool's schema. Denials that look like
    manipulation send the run to human review.
 5. The tool runs in a fresh sandboxed worker process (time and memory limits, no network but
-   the database; ADR 0007), which verifies the credential itself and opens
+   the database and the hosts a connector declares; ADR 0007), which verifies the credential itself and opens
    `tenant_tx(credential.tenant_id)`. The database rejects anything outside that tenant.
 6. Writes pass a deterministic validator first (for example, the email must appear in the
    source document). If validation fails, nothing is written and the run is flagged.

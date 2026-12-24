@@ -9,7 +9,8 @@ are the ones nothing flagged.
 
 ## Decision
 * **A reviewer says what should have been saved**, on any finished run they can read, flagged or not. The
-  answer is a list of email addresses, or nothing. It doesn't change what was saved.
+  answer is a list of email addresses, or nothing. It doesn't change what was saved, but the scoreboard
+  stops counting it (ADR 0012).
 * **It has to be possible.** Each address must be in a document the run read, the same check the write gate
   makes. Otherwise no agent could ever pass.
 * **The eval gate runs every correction**, k times, against the config being proposed. A corrected mistake

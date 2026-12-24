@@ -5,6 +5,8 @@ admin (the control-plane connection sees every tenant side by side).
 
 Every value figure carries a basis: measured, entered by a person, assumed, or simulated. A figure
 built from several inputs takes the weakest one, so an assumption never reads as a measurement.
+
+A run its reviewer corrected saved the wrong thing, so its documents aren't counted as saved.
 """
 
 from __future__ import annotations
@@ -26,12 +28,26 @@ WITH r AS (
 ), a AS (
   SELECT tenant_id,
          count(*) FILTER (WHERE decision = 'deny')        AS blocked_actions,
-         count(*) FILTER (WHERE decision = 'allow' AND result->>'status' = 'validation_failed') AS refused_writes,
-         -- distinct source documents, so re-running the same document never inflates value
-         count(DISTINCT input->>'source_document_id') FILTER (
-           WHERE tool IN ('crm_upsert_contact', 'crm_sandbox_upsert') AND decision = 'allow'
-             AND result->>'status' IN ('created', 'updated')) AS documents_processed
+         count(*) FILTER (WHERE decision = 'allow' AND result->>'status' = 'validation_failed') AS refused_writes
     FROM platform.audit_events GROUP BY tenant_id
+), s AS (
+  SELECT tenant_id, run_id, input->>'source_document_id' AS document, lower(input->>'email') AS email
+    FROM platform.audit_events
+   WHERE tool IN ('crm_upsert_contact', 'crm_sandbox_upsert') AND decision = 'allow'
+     AND result->>'status' IN ('created', 'updated')
+), k AS (  -- the newest correction for each run; no answer means it was withdrawn (ADR 0015)
+  SELECT DISTINCT ON (tenant_id, run_id) tenant_id, run_id, expected
+    FROM platform.run_corrections ORDER BY tenant_id, run_id, id DESC
+), w AS (  -- runs that saved something other than what the reviewer said, compared as sets
+  SELECT k.tenant_id, k.run_id
+    FROM k JOIN s ON s.tenant_id = k.tenant_id AND s.run_id = k.run_id
+   WHERE k.expected IS NOT NULL GROUP BY k.tenant_id, k.run_id, k.expected
+  HAVING NOT (jsonb_agg(s.email) @> k.expected AND jsonb_agg(s.email) <@ k.expected)
+), d AS (  -- distinct source documents, so re-running the same document never inflates value
+  SELECT s.tenant_id,
+         count(DISTINCT s.document) FILTER (WHERE w.run_id IS NULL) AS documents_processed,
+         count(DISTINCT s.document)                       AS documents_touched
+    FROM s LEFT JOIN w ON w.tenant_id = s.tenant_id AND w.run_id = s.run_id GROUP BY s.tenant_id
 ), v AS (
   -- Every flagged run costs someone's time: what the reviewer entered, or the client's assumption when
   -- they left it blank or nobody has looked yet. An ignored queue must not look like savings.
@@ -48,7 +64,8 @@ SELECT t.id AS tenant, t.name,
        coalesce(r.simulated_runs, 0) AS simulated_runs,
        coalesce(a.blocked_actions, 0) AS blocked_actions,
        coalesce(a.refused_writes, 0) AS refused_writes,
-       coalesce(a.documents_processed, 0) AS documents_processed,
+       coalesce(d.documents_processed, 0) AS documents_processed,
+       coalesce(d.documents_touched - d.documents_processed, 0) AS documents_corrected,
        coalesce(v.review_minutes_entered, 0)::float AS review_minutes_entered,
        coalesce(v.reviews_timed, 0) AS reviews_timed, coalesce(v.reviews_assumed, 0) AS reviews_assumed,
        coalesce(r.cost_usd, 0)::float AS exact_cost_usd,
@@ -58,6 +75,7 @@ SELECT t.id AS tenant, t.name,
   FROM platform.tenants t
   LEFT JOIN r ON r.tenant_id = t.id
   LEFT JOIN a ON a.tenant_id = t.id
+  LEFT JOIN d ON d.tenant_id = t.id
   LEFT JOIN v ON v.tenant_id = t.id
  WHERE coalesce(t.config->>'kind', 'client') = 'client'   -- eval sandboxes never count as value
  ORDER BY t.id
@@ -97,7 +115,9 @@ def _with_value(row: dict) -> dict:
     else:
         review = ("entered", f"{timed} flagged run(s), timed by the reviewer")
     row["basis"] = {name: {"kind": kind, "detail": detail} for name, (kind, detail) in {
-        "documents_processed": ("measured", "unique documents with a saved contact"),
+        "documents_processed": ("measured", "unique documents with a saved contact" + (
+            f"; {row['documents_corrected']} left out because a reviewer corrected what was saved"
+            if row["documents_corrected"] else "")),
         "net_minutes_saved": ("assumed", f"{value.minutes_saved_per_document:g} min per document ({source}), "
                                          f"minus {row['review_minutes']:g} min of review"),
         "review_minutes": review,

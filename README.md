@@ -57,6 +57,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
 | An email or webhook becomes one document and one run, once, and that run can see no other document | `tests/test_ingest.py`, [ADR 0016](docs/adr/0016-ingest.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
+| If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |
@@ -147,6 +148,9 @@ change. To try it on the demo:
 ant auth login                                    # sign in once; no API key to store
 python -m agentplatform.demo --live claude-haiku-5-5
 ```
+
+Add `fallback: rules` under `model:` and fixed rules finish an intake run when the provider is down. They save
+only from plainly labeled forms and always send the run to review ([ADR 0018](docs/adr/0018-model-fallback.md)).
 
 The SDK picks up the `ant` sign-in automatically (or `ANTHROPIC_API_KEY` if set). Budgets
 charge real input and output token counts at the tenant's configured prices. Tests never call

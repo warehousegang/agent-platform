@@ -24,6 +24,7 @@ class ModelConfig(BaseModel):
     usd_per_mtok_input: float = 0.10
     usd_per_mtok_output: float = 0.50
     max_output_tokens: int = 1024
+    fallback: Literal["rules"] | None = None  # fixed rules finish the run if the model is down (ADR 0018)
 
     @field_validator("provider")
     @classmethod
@@ -202,8 +203,11 @@ class TenantConfig(BaseModel):
 
     def public_json(self) -> dict:
         """Config as stored in the control plane (users live in their own table)."""
-        # sso and ingest are left out when unset, so configs without them hash the same as before they existed
-        return self.model_dump(exclude={"users"} | {k for k in ("sso", "ingest") if getattr(self, k) is None})
+        # sso, ingest and model.fallback are left out when unset, so configs without them hash the same as before
+        out = self.model_dump(exclude={"users"} | {k for k in ("sso", "ingest") if getattr(self, k) is None})
+        if self.model.fallback is None:
+            del out["model"]["fallback"]
+        return out
 
 
 def load_tenant_file(path: Path) -> TenantConfig:

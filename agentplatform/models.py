@@ -121,7 +121,7 @@ class OfflineIntakeModel:
 
 
 class ModelError(Exception):
-    """The provider failed after retries. The run ends as ``failed``."""
+    """The provider failed after retries. Fixed rules take over if the client allows them, or the run fails."""
 
 
 TOOL_ERROR_STATUSES = {"denied", "validation_failed", "not_found"}
@@ -158,13 +158,15 @@ class AnthropicModel:
     machine, workload identity in CI, or ``ANTHROPIC_API_KEY``. No key is read or stored here.
     """
 
-    def __init__(self, name: str, max_output_tokens: int = 1024, client=None):
+    def __init__(self, name: str, max_output_tokens: int = 1024, client=None, give_up_quickly: bool = False):
         self.name = name
         self.max_output_tokens = max_output_tokens
         if client is None:
             import anthropic
 
-            client = anthropic.Anthropic(max_retries=2)
+            # With a fallback waiting, a provider that hangs mustn't use up the run's time limit.
+            client = anthropic.Anthropic(**({"max_retries": 1, "timeout": 10.0} if give_up_quickly
+                                            else {"max_retries": 2}))
         self.client = client
 
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
@@ -189,5 +191,5 @@ class AnthropicModel:
 def build_model(cfg) -> Model:
     """Pick the model from tenant config. Switching models is a YAML change."""
     if cfg.provider == "anthropic":
-        return AnthropicModel(cfg.name, cfg.max_output_tokens)
+        return AnthropicModel(cfg.name, cfg.max_output_tokens, give_up_quickly=cfg.fallback is not None)
     return OfflineIntakeModel()

@@ -203,3 +203,11 @@ file = "agentplatform/web.py"
 find = "if not p.is_fde:"
 replace = "if False:"
 test = "tests/test_fde.py::test_non_fdes_cannot_open_the_console"
+
+[[break]]
+guarantee = "eval gate"
+name = "fixed rules can pass the evals for a model that's down"
+file = "agentplatform/evals.py"
+find = 'raw["model"]["fallback"] = None'
+replace = "pass"
+test = "tests/test_fallback.py::test_evals_and_corrections_never_use_it"

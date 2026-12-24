@@ -16,7 +16,7 @@ import json
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from . import policy, sandbox
+from . import fallback, policy, sandbox
 from .config import TenantConfig
 from .identity import Principal, RunCredential
 from .models import Final, ModelError, ModelStep, ToolCall
@@ -24,7 +24,7 @@ from .registry import ValidationFailed
 from .runtime import drive, read_tenant_config, system_prompt
 from .trails import load_trail
 
-RUN_EVENTS = ("run_started", "model_step", "tool_call", "run_ended")
+RUN_EVENTS = ("run_started", "model_step", "model_fallback", "tool_call", "run_ended")
 MODEL_ERROR = "model error: "
 
 
@@ -80,7 +80,10 @@ def replay(run: dict, log: list[dict], cfg: TenantConfig, roles: frozenset[str] 
     if today:
         out["instructions_changed"] = system_prompt(cfg, agent) != start["context"]["system"]
 
-    model = _RecordedModel([e for e in log if e["event_type"] == "model_step"], ended["reason"] or "")
+    failed_over = next((i for i, e in enumerate(log) if e["event_type"] == "model_fallback"), None)
+    model = _RecordedModel([e for e in log if e["event_type"] == "model_step"], ended["reason"] or "",
+                           log[failed_over] if failed_over is not None else None,
+                           sum(e["event_type"] == "model_step" for e in log[:failed_over or 0]))
     calls = iter([e for e in log if e["event_type"] == "tool_call"])
     clock = iter(ended["context"]["clock"])
     # Never signed, so no tool would accept it. It only tells the policy engine who was asking.
@@ -109,7 +112,8 @@ def replay(run: dict, log: list[dict], cfg: TenantConfig, roles: frozenset[str] 
     def record(**event) -> None:
         if today:  # prices may have changed; only decisions are compared
             return
-        was = model.last if event["event_type"] == "model_step" else current["event"]
+        was = {"model_step": lambda: model.last, "model_fallback": lambda: model.failure}.get(
+            event["event_type"], lambda: current["event"])()
         for key, value in event.items():
             same = _money(value) == _money(was[key]) if key == "cost_usd" else _plain(value) == _plain(was[key])
             if not same:
@@ -119,7 +123,8 @@ def replay(run: dict, log: list[dict], cfg: TenantConfig, roles: frozenset[str] 
     try:
         end = drive(cfg, system=start["context"]["system"], task=start["input"]["task"],
                     tools=start["context"]["tools"], model=model, decide=decide, execute=execute,
-                    record=record, elapsed=lambda: next(clock, 0.0))
+                    record=record, elapsed=lambda: next(clock, 0.0),
+                    backup=model if fallback.for_agent(cfg, agent) else None)
         reported = {"status": run["status"], "stop reason": run["stop_reason"]}
         reached = {"status": end.status, "stop reason": end.stop_reason}
         if not today:
@@ -138,18 +143,22 @@ def replay(run: dict, log: list[dict], cfg: TenantConfig, roles: frozenset[str] 
 
 
 class _RecordedModel:
-    """Proposes what the real model proposed, in order."""
+    """Proposes what the real model proposed, in order, and then what the fallback did if it took over."""
 
     name = "replay"
 
-    def __init__(self, steps: list[dict], ending: str):
+    def __init__(self, steps: list[dict], ending: str, failure: dict | None = None, failed_after: int = 0):
         self.steps, self.ending, self.used = steps, ending, 0
+        self.failure, self.failed_after, self.failed = failure, failed_after, False
 
     @property
     def last(self) -> dict:
         return self.steps[self.used - 1]
 
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
+        if self.failure is not None and not self.failed and self.used == self.failed_after:
+            self.failed = True
+            raise ModelError(self.failure["reason"])
         if self.used == len(self.steps):
             if self.ending.startswith(MODEL_ERROR):
                 raise ModelError(self.ending[len(MODEL_ERROR):])

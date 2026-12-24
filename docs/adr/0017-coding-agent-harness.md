@@ -9,7 +9,7 @@ breaking it" was done by hand on each pull request, then lost, so a later change
 guarantee with no test that notices.
 
 ## Decision
-Two commands, both run in CI and by the agent before it opens a pull request.
+Two commands, run by the agent before it opens a pull request, and again in CI.
 
 * **`python harness/check.py` compares a change with AGENTS.md.** It flags:
   * an existing test or eval case that was edited, removed, replaced or skipped, or a lower pass bar;
@@ -34,6 +34,11 @@ eval documents, on purpose, because the real CRM refuses the addresses they used
 person should look. Eight pull requests by one agent is a small sample.
 
 ## Consequences
+* The `rules` workflow needs a repository setting. Since December 2, 2026 GitHub
+  [blocks `pull_request_target`](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2)
+  in public repositories unless an Actions event policy allows it. Allow it for `.github/workflows/rules.yml`
+  only. Its first run, on #19, failed at startup without running anything, which fits that block. The plain
+  `pull_request` event needs no setting, but then a pull request could edit the workflow that checks it.
 * A red `rules` check doesn't block a merge by itself. The person merging decides, or makes it required in the
   repository's settings.
 * `check.py` matches text and syntax, not meaning. It can miss a relaxed rule written in a way it doesn't know,

@@ -2,6 +2,7 @@ name: rules
 # pull_request_target runs this file and harness/check.py from main, so a pull request can't change the
 # rules it's checked against. That is only safe because nothing from the pull request is ever run or
 # installed here: check.py reads its commits with git, as text. Don't add a step that does.
+# Public repositories block this event unless an Actions event policy allows it for this file (ADR 0017).
 on: pull_request_target
 permissions:
   contents: read

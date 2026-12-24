@@ -23,3 +23,13 @@ def test_architecture_diagram_is_a_self_contained_svg():
     tags = {el.tag.rpartition("}")[2] for el in tree.iter()}
     assert not tags & {"script", "image", "foreignObject"}
     assert "@import" not in "".join(tree.getroot().itertext())
+
+
+def test_architecture_diagram_shows_every_part():
+    root = ElementTree.parse(ROOT / "docs" / "img" / "architecture.svg").getroot()
+    labels = {"".join(el.itertext()) for el in root.iter("{http://www.w3.org/2000/svg}text")}
+    parts = {"Engineer", "tenants/*.yaml", "Eval gate", "Client config", "Tool registry",
+             "Start", "1. Model", "2. Budget", "3. Policy", "4. Tool worker",
+             "Audit log", "Client data", "Client's systems", "Claude", "Client's CRM",
+             "Corrections", "Review queue", "Trail and replay", "Scoreboard"}
+    assert parts - labels == set()

@@ -130,7 +130,8 @@ def check_tests(c: Change) -> list[Finding]:
             if isinstance(n, ast.FunctionDef) and path.endswith("conftest.py") and (
                     n.name.startswith("pytest_") or "autouse" in ast.dump(ast.Module(n.decorator_list, []))):
                 out.append(Finding("tests", path, f"{n.name} applies to every test"))
-        if any(SKIPS.search(line) for line in c.lines(path)[1]):
+        # A new file can only skip its own tests, unless it's a conftest.
+        if (code != "A" or path.endswith("conftest.py")) and any(SKIPS.search(x) for x in c.lines(path)[1]):
             out.append(Finding("tests", path, "adds a way to skip a test"))
     if c.status.get("pyproject.toml"):
         try:

@@ -39,6 +39,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 
 | Claim | Where it's tested |
 |---|---|
+| Breaking any of the ten guarantees on purpose makes a named test fail, checked on every pull request | `harness/prove.py`, `tests/test_harness.py`, [ADR 0017](docs/adr/0017-coding-agent-harness.md) |
 | A tenant can only ever see its own rows, even through a direct lookup by id | `tests/test_tenant_isolation.py` |
 | With no tenant bound, the runtime sees nothing (fails closed) | `test_no_tenant_bound_means_no_rows` |
 | A prompt-injected model can't reach another tenant, the attempt is logged, and the run goes to review | `test_injected_document_cannot_reach_another_tenant` |
@@ -54,7 +55,6 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Any cross-tenant or cross-permission leak fails the eval suite | `evals/`, `python -m agentplatform.evals` |
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
-| Breaking any of the ten guarantees on purpose makes a named test fail, checked on every pull request | `harness/prove.py`, `tests/test_harness.py`, [ADR 0017](docs/adr/0017-coding-agent-harness.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |
@@ -162,19 +162,6 @@ Admin scoreboard
   northwind-hvac       runs=2 pass_rate=0.5 docs=2 blocked=1 minutes_saved=24.0
 ```
 
-## Working on this repo with coding agents
-
-Agents write most of the changes here, so the rules in [AGENTS.md](AGENTS.md) are checked
-([ADR 0017](docs/adr/0017-coding-agent-harness.md)):
-
-```bash
-python harness/check.py   # did this branch edit a test, relax a database rule or change the rules?
-python harness/prove.py   # break each guarantee on purpose; a named test has to fail
-```
-
-CI runs both on every pull request. The first uses main's copy of the rules, so a pull request can't loosen
-the rules it's checked against. A red check means a person decides.
-
 ## Context graph
 
 Each client also gets a small graph of entities (company, contact, document) and how they
@@ -244,6 +231,19 @@ contract tests pass, a live client uses it with no leaks in its latest evals, it
 has a README section, and the reviewer isn't the owner. Every review goes on an append-only record
 shown on `/fde/catalog`. See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
 docstring.
+
+## Working on this repo with coding agents
+
+Agents write most of the changes here, so the rules in [AGENTS.md](AGENTS.md) are checked
+([ADR 0017](docs/adr/0017-coding-agent-harness.md)):
+
+```bash
+python harness/check.py   # did this branch edit a test, relax a database rule or change the rules?
+python harness/prove.py   # break each guarantee on purpose; a named test has to fail
+```
+
+CI runs both on every pull request. The first uses main's copy of the rules, so a pull request can't loosen
+the rules it's checked against. A red check means a person decides.
 
 ## How it's put together
 

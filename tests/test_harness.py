@@ -75,7 +75,7 @@ def test_adding_is_never_flagged(change):
     assert change(files={
         "tests/test_x.py": TESTS.replace("Docs.", "Better docs.").replace("import os\n", "import os\nimport re\n")
         + "\n\ndef test_c():\n    assert re  # a comment\n",
-        "tests/test_new.py": "def test_n():\n    assert True\n",
+        "tests/test_new.py": "import pytest\n\n\n@pytest.mark.skip\ndef test_n():\n    assert True\n",
         "tests/conftest.py": BASE["tests/conftest.py"] + "\n\ndef make_thing():\n    return 1\n",
         "db/schema.sql": SCHEMA + SCHEMA.replace("platform.t", "platform.u")
         + "CREATE POLICY control_plane ON platform.u TO owner USING (true) WITH CHECK (true);\n"
@@ -98,6 +98,7 @@ def test_adding_is_never_flagged(change):
     ("tests/test_x.py", None, "whole file was deleted"),
     ("tests/conftest.py", "X = 1\n\n\ndef pytest_collection_modifyitems(items):\n    items.clear()\n", "every test"),
     ("tests/conftest.py", "X = 1\n\n\n@pytest.fixture(autouse=True)\ndef quiet():\n    pass\n", "every test"),
+    ("tests/sub/conftest.py", "collect_ignore = ['test_x.py']\n", "adds a way to skip"),
     ("pytest.ini", "[pytest]\n", "how tests or lint run"),
     ("pyproject.toml", BASE["pyproject.toml"].replace('["tests"]', '["tests/a"]'), "how tests or lint run"),
 ])

@@ -262,8 +262,10 @@ python harness/check.py   # did this branch edit a test, relax a database rule o
 python harness/prove.py   # break each guarantee on purpose; a named test has to fail
 ```
 
-CI runs both on every pull request. The first uses main's copy of the rules, so a pull request can't loosen
-the rules it's checked against. A red check means a person decides.
+CI runs `prove.py` on every pull request. `check.py` runs from main's copy, so a pull request can't loosen the
+rules it's checked against. That needs one repository setting, because GitHub blocks `pull_request_target` in
+public repositories by default: allow it for `.github/workflows/rules.yml` only. Until then its check fails
+without running, and `check.py` has to be run by hand. A red check means a person decides.
 
 ## How it's put together
 

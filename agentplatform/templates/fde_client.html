@@ -11,6 +11,31 @@
     <div style="font-weight:600">{% if done %}<span style="color:var(--accent)">✓</span>{% else %}○{% endif %} {{ label }}</div></div>
   {% endfor %}
 </div>
+<section id="sign-in" style="margin-bottom:40px">
+<h2>Staff sign-in</h2>
+{% if sso %}<p>Connected to <strong>{{ sso.issuer }}</strong>. Staff sign in with the company ID <code>{{ c.tenant }}</code>.</p>
+{% elif not sign_in.waiting %}<p>Not connected yet, so this client's staff can't sign in.</p>{% endif %}
+{% if sign_in.waiting %}<p class="callout quiet"><span>Waiting for an admin to approve <strong>{{ sign_in.waiting.sso.issuer }}</strong>, asked for by {{ sign_in.waiting.requested_by }}. Nothing changes until then.</span></p>{% endif %}
+{% if sign_in.declined_by %}<p class="callout quiet">The last request was declined by {{ sign_in.declined_by }}.</p>{% endif %}
+{% if sign_in.here and not demo %}
+{% if problems %}<div class="callout" role="alert"><div><strong>Not sent yet.</strong><ul style="margin:8px 0 0; padding-left:20px">
+  {% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div></div>{% endif %}
+<details{% if problems or not (sso or sign_in.waiting) %} open{% endif %}><summary>{{ "Change it" if sso or sign_in.waiting else "Connect their identity provider" }}</summary>
+<p style="margin-top:12px">The client's IT makes a web app for Switchyard at their provider, such as Okta, and gives it these two addresses. No secret is needed.</p>
+<dl class="plain"><dt>Sign-in redirect address</dt><dd><code>{{ callback }}</code></dd>
+  <dt>Public key address</dt><dd><code>{{ callback|replace("/sso/callback", "/sso/keys") }}</code></dd></dl>
+<form method="post" action="/fde/clients/{{ c.tenant }}/sign-in" style="max-width:760px; display:grid; gap:24px; margin-top:24px">
+  <div><label for="issuer">Provider address</label><input id="issuer" name="issuer" required maxlength="500" spellcheck="false" placeholder="https://their-company.okta.com" value="{{ typed.issuer }}"></div>
+  <div><label for="sso-client-id">Client ID</label><input id="sso-client-id" name="client_id" required maxlength="255" spellcheck="false" value="{{ typed.client_id }}">
+    <p class="note" style="margin-top:6px">The provider shows this for the new app.</p></div>
+  {% for name, roles in role_sets %}
+  <div><label for="g{{ loop.index }}">Their group for {{ roles }}</label><input id="g{{ loop.index }}" name="{{ name }}" maxlength="200" spellcheck="false" value="{{ typed[name] }}"></div>
+  {% endfor %}
+  <p class="note" style="margin:0">Groups can only narrow what each listed person may do here, never add to it.</p>
+  <div class="actions" style="margin:0"><button type="submit">Ask an admin to approve</button></div>
+</form></details>
+{% elif not demo and not sso %}<p class="note">This client is managed by its file in <code>tenants/</code>. Add its sign-in there.</p>{% endif %}
+</section>
 <h2>Config checks</h2>
 {% if c.findings %}
 <table class="plain"><tr><th>Level</th><th>Problem</th><th>Fix</th></tr>

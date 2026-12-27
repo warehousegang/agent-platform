@@ -124,14 +124,26 @@ def logout():
     return resp
 
 
-@router.get("/admin", response_class=HTMLResponse)
-def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
+def _admin(ap_session: str | None) -> Principal | RedirectResponse:
     p = _page_principal(ap_session)
     if p is None:
         return RedirectResponse("/login", status_code=303)
     if not p.is_platform_admin:
         raise HTTPException(403, "platform admin only")
+    return p
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _admin(ap_session)
+    return p if isinstance(p, RedirectResponse) else _admin_page(request, p, [])
+
+
+def _admin_page(request: Request, p: Principal, problems: list[str]):
+    from .connect import waiting as sign_in_requests
+
     with control_plane_tx() as conn:
+        requests = sign_in_requests(conn)
         rows = scoreboard(conn)
         weekly = documents_by_week(conn)
         waiting = {r["tenant_id"]: r["n"] for r in conn.execute(
@@ -150,7 +162,29 @@ def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
         "who": _who(p), "nav": _staff_nav(p), "active": "/admin", "rows": rows, "totals": totals,
         "basis": {k: _weakest(rows, k) for k in ("documents_processed", "net_minutes_saved", "errors_caught",
                                                  "cost_per_outcome_usd")},
-        "chart": _chart(weekly, {r["tenant"]: r["name"] for r in rows}), "baseline": _baseline()})
+        "chart": _chart(weekly, {r["tenant"]: r["name"] for r in rows}), "baseline": _baseline(),
+        "requests": requests, "me": p.user_id, "problems": problems}, status_code=409 if problems else 200)
+
+
+@router.post("/admin/sign-in/{request_id}")
+def decide_sign_in(request_id: int, request: Request, decision: str = Form(...),
+                   ap_session: str | None = Cookie(default=None)):
+    """Approve or decline an engineer's request to connect a client's identity provider (ADR 0026)."""
+    from .connect import decide
+    from .onboarding import Refused
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _admin(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    if decision not in {"approve", "decline"}:
+        raise HTTPException(400, "decision must be approve or decline")
+    try:
+        decide(request_id, decision == "approve", by=p.user_id)
+    except Refused as exc:
+        return _admin_page(request, p, exc.problems)
+    return RedirectResponse("/admin", status_code=303)
 
 
 def _weakest(rows: list[dict], figure: str) -> str:
@@ -596,18 +630,50 @@ def add_new_client(request: Request, name: str = Form(""), client_id: str = Form
 
 @router.get("/fde/clients/{client_id}", response_class=HTMLResponse)
 def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
-    import yaml
+    p = _fde(ap_session)
+    return p if isinstance(p, RedirectResponse) else _fde_client_page(request, p, client_id, {}, [])
 
-    from .onboarding import client_status
 
+@router.post("/fde/clients/{client_id}/sign-in", response_class=HTMLResponse)
+async def ask_for_sign_in(client_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    """Ask an admin to connect this client's identity provider. Nothing changes until they do (ADR 0026)."""
+    from .connect import ask
+    from .onboarding import Refused
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
     p = _fde(ap_session)
     if isinstance(p, RedirectResponse):
         return p
+    async with request.form(max_files=0, max_fields=30) as form:
+        typed = {k: str(v)[:500] for k, v in form.items()}
+    try:
+        await run_in_threadpool(lambda: ask(_assigned(p, client_id), typed.get("issuer", ""),
+                                            typed.get("client_id", ""), typed, by=p.user_id))
+    except Refused as exc:
+        return await run_in_threadpool(_fde_client_page, request, p, client_id, typed, exc.problems)
+    return RedirectResponse(f"/fde/clients/{client_id}#sign-in", status_code=303)
+
+
+def _assigned(p: Principal, client_id: str):
     with control_plane_tx() as conn:
         cfg = next((c for c in _assigned_configs(conn, p.user_id) if c.id == client_id), None)
-        if cfg is None:  # not assigned looks the same as not existing
-            raise HTTPException(404, "client not found")
+    if cfg is None:  # not assigned looks the same as not existing
+        raise HTTPException(404, "client not found")
+    return cfg
+
+
+def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict, problems: list[str]):
+    import yaml
+
+    from . import connect
+    from .onboarding import client_status
+    from .sso import callback_url
+
+    cfg = _assigned(p, client_id)
+    with control_plane_tx() as conn:
         status = client_status(conn, cfg)
+        sign_in = connect.status(conn, client_id)
         evals = conn.execute(
             """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,
                       e.corrections_passed, e.created_at,
@@ -620,7 +686,10 @@ def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie
     status["ttfv"] = _duration(status["time_to_first_value_s"])
     return templates.TemplateResponse(request, "fde_client.html", {
         "who": _who(p), "nav": _staff_nav(p), "active": "/fde", "c": status, "evals": evals,
-        "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100)})
+        "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100), "sso": cfg.sso, "sign_in": sign_in,
+        "role_sets": [(connect.field(r), " and ".join(r)) for r in connect.role_sets(cfg)], "typed": typed,
+        "problems": problems, "demo": demo_mode(), "callback": callback_url(request)},
+        status_code=422 if problems else 200)
 
 
 @router.get("/fde/catalog", response_class=HTMLResponse)

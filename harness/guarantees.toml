@@ -358,3 +358,21 @@ file = "db/schema.sql"
 find = "CREATE TRIGGER staff_log_no_update BEFORE UPDATE OR DELETE OR TRUNCATE"
 replace = "CREATE TRIGGER staff_log_no_update BEFORE TRUNCATE"
 test = "tests/test_staff_sign_in.py::test_staff_sign_ins_are_recorded_append_only"
+
+[[break]]
+guarantee = "client sign-in"
+name = "an engineer can approve their own request to connect a client's provider"
+file = "agentplatform/web.py"
+find = """    p = _admin(ap_session)
+    if isinstance(p, RedirectResponse):"""
+replace = """    p = _page_principal(ap_session) or RedirectResponse("/login", status_code=303)
+    if isinstance(p, RedirectResponse):"""
+test = "tests/test_connect_sign_in.py::test_an_engineer_cannot_approve"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a client's provider can be changed after an admin looked at it"
+file = "agentplatform/connect.py"
+find = "WHERE id = %s AND decision IS NULL RETURNING tenant_id, sso"
+replace = "WHERE id = %s RETURNING tenant_id, sso"
+test = "tests/test_connect_sign_in.py::test_only_the_request_that_was_shown_can_be_approved"

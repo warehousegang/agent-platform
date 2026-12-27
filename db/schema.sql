@@ -491,3 +491,25 @@ BEGIN
   EXECUTE format('CREATE POLICY control_plane ON platform.staff_sign_ins TO %I USING (true) WITH CHECK (true)', current_user);
 END $$;
 REVOKE ALL ON platform.staff_sign_ins FROM app_runtime;
+
+-- ==== FAC-186: an engineer asks to connect a client's identity provider, an admin approves (ADR 0026) ====
+-- Holds no secret: the platform signs in with its own key (ADR 0025). Control plane only.
+CREATE TABLE IF NOT EXISTS platform.sso_requests (
+  id           bigserial PRIMARY KEY,
+  tenant_id    text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  sso          jsonb NOT NULL,
+  requested_by text NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  decision     text CHECK (decision IN ('approved', 'declined', 'replaced')),  -- NULL while it waits
+  decided_by   text,
+  decided_at   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sso_requests_one_waiting ON platform.sso_requests (tenant_id) WHERE decision IS NULL;
+ALTER TABLE platform.sso_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.sso_requests FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.sso_requests';
+  EXECUTE format('CREATE POLICY control_plane ON platform.sso_requests TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.sso_requests FROM app_runtime;

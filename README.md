@@ -65,6 +65,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A document waiting in the queue is run once, as its sender and with no more than their roles, even if its note comes twice or its worker dies | `tests/test_queue_worker.py`, [ADR 0023](docs/adr/0023-queue-and-workers.md) |
 | Claude through Bedrock passes the same checks, uses the AWS role and not a key, and is budgeted at Bedrock's price | `tests/test_bedrock.py`, [ADR 0024](docs/adr/0024-claude-through-bedrock.md) |
 | Platform staff sign in through their own provider: only listed people, never through a client's provider, and every attempt is recorded | `tests/test_staff_sign_in.py`, [ADR 0025](docs/adr/0025-staff-sign-in.md) |
+| No engineer can connect a client's identity provider alone: an admin approves exactly what was asked, and both are in the client's log | `tests/test_connect_sign_in.py`, [ADR 0026](docs/adr/0026-connecting-a-clients-sign-in.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -229,6 +230,9 @@ in-process fake IdP (`tests/test_sso.py`); off in `DEMO_MODE`. See
 Platform staff sign in the same way at `/sso/platform/login`, through the provider and for the people named in
 `PLATFORM_STAFF`. Without a client secret the platform signs its requests, and the provider checks them with the public
 key at `/sso/keys` ([ADR 0025](docs/adr/0025-staff-sign-in.md)).
+
+For a client added from the site, an engineer enters the provider on the client's page and an admin approves it
+([ADR 0026](docs/adr/0026-connecting-a-clients-sign-in.md)).
 
 ## Public demo (Railway)
 

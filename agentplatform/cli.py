@@ -41,6 +41,7 @@ roles:
   ingest_documents: [ops_lead]
   search_documents: [ops_lead, staff]
   read_document: [ops_lead, staff]
+  get_entity: [ops_lead, staff]
   crm_upsert_contact: [ops_lead]
   review_runs: [ops_lead]          # may approve or reject flagged runs
 agents:
@@ -48,6 +49,21 @@ agents:
     enabled: true
     tools: [search_documents, read_document, crm_upsert_contact]
     instructions_extra: "Describe what this client's documents are and what to save."
+  context_lookup:                  # read-only: answers questions from the context graph
+    enabled: true
+    tools: [get_entity]
+entity_types:                      # what the platform links together, and who may see each kind
+  company:
+    description: A company named in a document.
+    acl_roles: [ops_lead, staff]
+  contact:
+    description: A person saved from a document.
+    acl_roles: [ops_lead]
+    attributes: [email]
+  document:
+    description: The document a contact came from. Never wider than the document's own readers.
+    acl_roles: [ops_lead, staff]
+    attributes: [document_id]
 evals:
   pass_bar: 0.9
   users: {{writer: ops-lead, reader: staff-member}}

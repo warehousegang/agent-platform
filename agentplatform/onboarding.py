@@ -6,13 +6,14 @@ says what's wrong and what to do about it, because the platform's customer is th
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
 
-from .config import TenantConfig
+from .config import TenantConfig, sync_tenants
 from .fallback import RULES
 from .registry import load_all
 
@@ -147,6 +148,91 @@ def check_file(path: Path, scenarios_root: Path) -> tuple[TenantConfig | None, l
     if cfg.id != path.stem:
         return cfg, [Finding("error", f"id '{cfg.id}' doesn't match the file name", f"rename to {cfg.id}.yaml")]
     return cfg, check_config(cfg, scenarios_root / cfg.id)
+
+
+# ---------------------------------------------------------------------------- adding a client from the console
+
+EMAIL = re.compile(r"^[^@\s,;<>]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,}\Z")
+MAX_PEOPLE = 50
+
+
+class Refused(Exception):
+    """Why a client wasn't added, as sentences for the person adding it."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60].strip("-")
+
+
+def new_client(name: str, client_id: str, managers: str, staff: str, documents: str, fde: str) -> TenantConfig:
+    """The config for a client typed into the console: the command line's template with these values in it."""
+    from .cli import CLIENT_TEMPLATE
+
+    name, client_id, documents = " ".join(name.split()), client_id.strip() or slug(name), documents.strip()
+    problems = []
+    if not 1 <= len(name) <= 100:
+        problems.append("Give the company a name of up to 100 characters.")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,62}", client_id):
+        problems.append("The company ID must be 2 to 63 lowercase letters, digits and dashes, such as acme-corp.")
+    if not 1 <= len(documents) <= 500:
+        problems.append("Say what their documents are and what to save, in up to 500 characters.")
+
+    users, people = [], [(e, ["ops_lead", "staff"]) for e in managers.split()] + [(e, ["staff"]) for e in staff.split()]
+    if not managers.split() or not staff.split():
+        problems.append("List at least one manager and one staff member. The tests act as one of each.")
+    if len(people) > MAX_PEOPLE:
+        problems.append(f"List at most {MAX_PEOPLE} people here.")
+        people = []
+    for email, roles in people:
+        if not EMAIL.match(email):
+            problems.append(f"'{email[:80]}' isn't an email address.")
+            continue
+        if any(u["email"].lower() == email.lower() for u in users):
+            problems.append(f"{email} is listed twice.")
+            continue
+        uid = base = slug(email.partition("@")[0]) or "user"
+        n = 1
+        while any(u["id"] == uid for u in users):
+            n += 1
+            uid = f"{base}-{n}"
+        users.append({"id": uid, "email": email, "roles": roles})
+    if problems:
+        raise Refused(problems)
+
+    raw = yaml.safe_load(CLIENT_TEMPLATE.format(id="placeholder", name="placeholder", fde="placeholder"))
+    raw |= {"id": client_id, "name": name, "users": users, "team": {"fdes": [fde]}}
+    raw["agents"]["document_intake"]["instructions_extra"] = documents
+    raw["evals"]["users"] = {"writer": users[0]["id"], "reader": users[len(managers.split())]["id"]}
+    try:
+        return TenantConfig.model_validate(raw)
+    except ValidationError as exc:
+        raise Refused([f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]) from exc
+
+
+def add_client(cfg: TenantConfig, by: str) -> None:
+    """Check a new client's config, run the eval gate on it, and only then put it in use (ADR 0022)."""
+    from .db import control_plane_tx
+    from .evals import gate_verdict, record_results, run_suite, summarize
+
+    errors = [f"{f.message}. Fix: {f.fix}." for f in check_config(cfg) if f.level == "error"]
+    if errors:
+        raise Refused(errors)
+    with control_plane_tx() as conn:  # before the slow part; sync_tenants checks again when it writes
+        if conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (cfg.id,)).fetchone():
+            raise Refused([f"There is already a client with the ID '{cfg.id}'."])
+    summary = summarize(run_suite([cfg], k=1), [cfg]) | {"model": "offline"}
+    ok, reasons = gate_verdict(summary)
+    if not ok:
+        raise Refused(["The tests didn't pass, so this client wasn't added.", *reasons])
+    try:
+        sync_tenants([cfg], added_by=by)
+    except ValueError as exc:
+        raise Refused([str(exc)]) from exc
+    record_results(summary, 1)
 
 
 CHECKLIST = [

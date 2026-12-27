@@ -37,6 +37,7 @@ agentplatform tool new erp_order_lookup --owner alex               # new connect
 agentplatform catalog                                              # building blocks and reuse
 ```
 
+Or fill in the form at `/fde/new-client`, which runs the same checks and the eval gate before the client is in use.
 See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fdes-are-the-platforms-customer.md).
 
 ## What it proves
@@ -59,6 +60,8 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A run's trail never shows its content to a colleague with narrower roles, on the page or the API | `tests/test_run_trails.py` |
 | Approving a flagged run records a decision; it never executes what was blocked | `test_approve_never_executes_blocked_write` |
 | An email or webhook becomes one document and one run, once, and that run can see no other document | `tests/test_ingest.py`, [ADR 0016](docs/adr/0016-ingest.md) |
+| A client added from the site passes the eval gate first, and never replaces an existing one | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
+| Staff see where every document they may read stands, and one they may not read looks like it doesn't exist | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -139,7 +142,8 @@ python -m agentplatform.tokens dana northwind-hvac  # or sign in as one client's
 ```
 
 Pages: `/admin` (the portfolio: every client side by side, numbers only), `/tenant` (one client's results and last
-20 runs), `/reviews` (each flagged run's source document beside what the agent proposed,
+20 runs), `/documents` (add a document and see where each one stands,
+[ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md)), `/reviews` (each flagged run's source document beside what the agent proposed,
 [ADR 0011](docs/adr/0011-review-queue.md)) and `/runs/<id>` (what a run did, in sentences, with the full log below). Sign-in keeps the token in an HttpOnly cookie,
 never in a URL. Client pages read through row-level security, so another client's run is a 404.
 
@@ -312,7 +316,7 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 ## Not built yet
 
-* **A queue for ingest.** A run happens inside the request that brought the message ([ADR 0016](docs/adr/0016-ingest.md)).
+* **A queue.** A run happens inside the request that brought the message or the upload ([ADR 0016](docs/adr/0016-ingest.md)).
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

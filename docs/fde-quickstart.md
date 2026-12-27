@@ -66,6 +66,10 @@ agentplatform client sync acme-corp    # once the gate passes
 
 ## 4. Watch it
 
+You can also add a client at `/fde/new-client`. It uses the same template, runs the checks and the eval gate, and only
+then puts the client in use. Copy the config it shows you into `tenants/`, or later releases aren't tested against it
+([ADR 0022](adr/0022-clients-and-documents-from-the-site.md)).
+
 The FDE console (`/fde`) shows your clients only: the go-live checklist, config problems, eval
 history and time to first value. It shows configuration and health, never client data. To look
 at a client's runs and audit trails, use the client's own access, like any other user of theirs.

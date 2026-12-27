@@ -244,3 +244,37 @@ file = "agentplatform/trails.py"
 find = """{k: None for k in ("stop_reason", "document", "saved") if k in run}"""
 replace = """{"stop_reason": None}"""
 test = "tests/test_front_end.py::test_new_page_elements_hide_a_run_from_someone_without_its_roles"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "the documents page lists what someone's roles don't cover"
+file = "agentplatform/documents.py"
+find = "WHERE d.acl_roles && %(roles)s"
+replace = "WHERE (true OR d.acl_roles && %(roles)s)"
+test = "tests/test_documents_page.py::test_documents_you_may_not_read_are_not_listed"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "someone whose role may not add documents can upload one"
+file = "agentplatform/ingest.py"
+find = """if cfg is None or not roles & set(cfg.roles.get("ingest_documents", [])):"""
+replace = "if cfg is None:"
+test = "tests/test_documents_page.py::test_uploads_that_are_refused_leave_nothing"
+
+[[break]]
+guarantee = "eval gate"
+name = "a client added from the console skips the gate"
+file = "agentplatform/onboarding.py"
+find = """    if not ok:
+        raise Refused(["The tests"""
+replace = """    if False:
+        raise Refused(["The tests"""
+test = "tests/test_documents_page.py::test_a_client_that_fails_the_gate_is_never_in_use"
+
+[[break]]
+guarantee = "FDE console"
+name = "adding a client can replace someone else's"
+file = "agentplatform/config.py"
+find = """if conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (cfg.id,)).fetchone():"""
+replace = "if False:"
+test = "tests/test_documents_page.py::test_adding_never_replaces_a_client"

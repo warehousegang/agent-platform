@@ -251,8 +251,16 @@ def config_hash(cfg: TenantConfig) -> str:
     return hashlib.sha256(json.dumps(cfg.public_json(), sort_keys=True).encode()).hexdigest()
 
 
-def sync_tenants(configs: list[TenantConfig]) -> list[str]:
-    """Push tenant config from files into the control plane tables. Idempotent."""
+class ClientExists(ValueError):
+    pass
+
+
+def sync_tenants(configs: list[TenantConfig], added_by: str | None = None) -> list[str]:
+    """Push tenant config into the control plane tables. Idempotent.
+
+    With ``added_by``, every config must be a new client (ADR 0022): one that exists is refused, never
+    replaced, and who added it goes in its audit log in the same transaction.
+    """
     from .db import control_plane_tx
 
     check_unique_issuers(configs)
@@ -260,6 +268,11 @@ def sync_tenants(configs: list[TenantConfig]) -> list[str]:
     changed = []
     with control_plane_tx() as conn:
         for cfg in configs:
+            if added_by is not None:
+                # One at a time, so two people adding the same id can't both be first.
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('client:' || %s, 0))", (cfg.id,))
+                if conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (cfg.id,)).fetchone():
+                    raise ClientExists(f"there is already a client with the ID '{cfg.id}'")
             if cfg.sso is not None:
                 taken = conn.execute(
                     """SELECT id FROM platform.tenants WHERE id <> %s
@@ -291,4 +304,9 @@ def sync_tenants(configs: list[TenantConfig]) -> list[str]:
                     "INSERT INTO platform.users (tenant_id, id, email, roles) VALUES (%s, %s, %s, %s)",
                     (cfg.id, u.id, u.email, u.roles),
                 )
+            if added_by is not None:
+                conn.execute(
+                    """INSERT INTO platform.audit_events (tenant_id, user_id, event_type, result)
+                       VALUES (%s, %s, 'client_added', %s)""",
+                    (cfg.id, added_by, json.dumps({"config_hash": config_hash(cfg), "users": len(cfg.users)})))
     return changed

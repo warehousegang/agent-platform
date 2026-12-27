@@ -28,8 +28,9 @@ def _mount_pages() -> None:
     from .ingest import router as ingest_router
     from .mailbox import router as mail_router
     from .passkeys import router as passkey_router
+    from .settings import demo_mode
     from .sso import router as sso_router
-    from .web import router, templates
+    from .web import router, sign_in_ways, templates
 
     app.include_router(router)
     app.include_router(sso_router)
@@ -43,11 +44,16 @@ def _mount_pages() -> None:
         # JSON for the API, a readable page for browsers
         if request.url.path.startswith("/v1/") or "text/html" not in request.headers.get("accept", ""):
             return await http_exception_handler(request, exc)
+        detail = str(exc.detail)
+        detail = detail[:1].upper() + detail[1:] + "."
+        if request.url.path.startswith("/sso/") and not demo_mode():  # back where they can try again
+            return templates.TemplateResponse(request, "login.html", {"who": None, "error": detail, **sign_in_ways()},
+                                              status_code=exc.status_code)
         titles = {403: "Not allowed", 404: "Not found", 429: "Slow down"}
         return templates.TemplateResponse(
             request, "error.html",
             {"who": None, "status": exc.status_code, "title": titles.get(exc.status_code, "Something went wrong"),
-             "detail": str(exc.detail).capitalize() + "."},
+             "detail": detail},
             status_code=exc.status_code)
 
 

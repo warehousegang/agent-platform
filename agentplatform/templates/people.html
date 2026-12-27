@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · sign-in · Switchyard{% endblock %}
+{% block body %}
+<p><a href="/admin">Portfolio</a></p>
+<h1>Who can sign in to {{ name }}</h1>
+{% if problem %}<div class="callout" role="alert"><div><strong>Nothing was changed.</strong> {{ problem }}</div></div>{% endif %}
+{% if sso %}<p class="sub">Their staff sign in through {{ sso }}, so there are no links or passkeys here.</p>
+{% else %}
+<p class="sub">Make a link and send it to that person only. They open it once, make a passkey, and sign in with that from then on.</p>
+{% if link %}
+<div class="callout quiet"><div style="flex:1 1 480px; min-width:0">
+  <label for="link">Link for {{ link_for }}</label>
+  <input id="link" readonly value="{{ link }}" onfocus="this.select()">
+  <p class="note" style="margin:8px 0 0">Copy it now, it isn't shown again. It works once, for {{ days }} days. Whoever opens it first signs in as {{ link_for }}, and sees the documents they can see.</p>
+</div></div>
+{% endif %}
+<div class="scroll"><table style="min-width:820px">
+  <thead><tr><th>Person</th><th>Roles</th><th>Sign-in</th><th></th></tr></thead>
+  <tbody>{% for u in people %}
+  <tr><th scope="row">{{ u.id }}<br><span class="sub">{{ u.email }}</span></th>
+    <td>{{ u.roles|join(", ") }}</td>
+    <td>{% if u.passkey_since %}Has a passkey{% if u.last_used_at %}, last used {{ u.last_used_at.strftime("%b %d at %H:%M UTC") }}{% endif %}
+      {% elif u.link_until %}Link not used yet, works until {{ u.link_until.strftime("%b %d") }}{% else %}Not set up{% endif %}</td>
+    <td><form method="post" action="/admin/people/{{ tenant }}/{{ u.id }}" class="actions" style="margin:0">
+      <button type="submit" name="action" value="link"{% if u.passkey_since or u.link_until %} class="btn-ghost"{% endif %}>{{ "Make a new link" if u.passkey_since or u.link_until else "Make a link" }}</button>
+      {% if u.passkey_since or u.link_until %}<button type="submit" name="action" value="stop" class="btn-ghost">Stop sign-in</button>{% endif %}
+    </form></td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<p class="note">A new link ends that person's old link and passkey right away. Someone already signed in stays in for up to an hour.</p>
+{% endif %}
+{% endblock %}

@@ -70,6 +70,28 @@ variable "mail_domain" {
   }
 }
 
+variable "site_domain" {
+  description = "The site's own address, such as app.example.com. This only makes its certificate. Empty means CloudFront's address."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.site_domain == "" || can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+){2,}$", var.site_domain))
+    error_message = "Use a subdomain in lower case, such as app.example.com, with no https:// in front."
+  }
+}
+
+variable "site_domain_live" {
+  description = "Set to true once AWS has issued the certificate. It moves the site to site_domain, and ends every passkey made before."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.site_domain_live || var.site_domain != ""
+    error_message = "Set site_domain first."
+  }
+}
+
 variable "secrets_version" {
   description = "Raise by one to replace every password and the signing secret. Signs everyone out."
   type        = number

@@ -34,6 +34,17 @@ mock_provider "aws" {
   mock_resource "aws_cloudfront_distribution" {
     defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
   }
+  mock_resource "aws_acm_certificate" {
+    defaults = {
+      arn = "arn:aws:acm:us-east-1:123456789012:certificate/mock"
+      domain_validation_options = [{
+        domain_name           = "app.example.com"
+        resource_record_name  = "_proof.app.example.com."
+        resource_record_type  = "CNAME"
+        resource_record_value = "_proof.acm-validations.aws."
+      }]
+    }
+  }
   mock_resource "aws_secretsmanager_secret" {
     defaults = { arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mock" }
   }
@@ -450,4 +461,54 @@ run "mail_needs_staff" {
   }
 
   expect_failures = [var.mail_domain]
+}
+
+run "own_address_waits_for_its_certificate" {
+  variables {
+    site_domain = "app.example.com"
+  }
+
+  assert {
+    condition = (
+      aws_acm_certificate.site[0].region == "us-east-1" && length(aws_cloudfront_distribution.main.aliases) == 0
+      && output.url == "https://d111111abcdef8.cloudfront.net"
+    )
+    error_message = "Nothing may move until the certificate is issued."
+  }
+
+  assert {
+    condition = jsonencode(output.site_dns_records) == jsonencode([
+      { type = "CNAME", name = "_proof.app.example.com", value = "_proof.acm-validations.aws" },
+      { type = "CNAME", name = "app.example.com", value = "d111111abcdef8.cloudfront.net" },
+    ])
+    error_message = "Both records must be under the site's own address."
+  }
+}
+
+run "own_address" {
+  variables {
+    site_domain      = "app.example.com"
+    site_domain_live = true
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_distribution.main.aliases == toset(["app.example.com"])
+      && one(aws_cloudfront_distribution.main.viewer_certificate).acm_certificate_arn == aws_acm_certificate.site[0].arn
+      && one(aws_cloudfront_distribution.main.viewer_certificate).minimum_protocol_version == "TLSv1.2_2021"
+      && output.url == "https://app.example.com"
+      && contains(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment, { name = "PLATFORM_PUBLIC_URL", value = "https://app.example.com" })
+    )
+    error_message = "The site and the app must agree on the address, or no passkey works."
+  }
+}
+
+run "own_address_needs_a_name" {
+  command = plan
+
+  variables {
+    site_domain_live = true
+  }
+
+  expect_failures = [var.site_domain_live]
 }

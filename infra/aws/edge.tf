@@ -65,6 +65,7 @@ resource "aws_cloudfront_distribution" "main" {
   http_version    = "http2and3"
   is_ipv6_enabled = true
   price_class     = "PriceClass_100"
+  aliases         = var.site_domain_live ? [var.site_domain] : []
 
   origin {
     origin_id   = "app"
@@ -93,6 +94,21 @@ resource "aws_cloudfront_distribution" "main" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = !var.site_domain_live
+    acm_certificate_arn            = var.site_domain_live ? aws_acm_certificate.site[0].arn : null
+    ssl_support_method             = var.site_domain_live ? "sni-only" : null
+    minimum_protocol_version       = var.site_domain_live ? "TLSv1.2_2021" : null
+  }
+}
+
+# The site's own address. AWS issues the certificate, free, once the record in the site_dns_records output exists.
+resource "aws_acm_certificate" "site" {
+  count             = var.site_domain == "" ? 0 : 1
+  region            = "us-east-1" # the only region CloudFront takes certificates from
+  domain_name       = var.site_domain
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
   }
 }

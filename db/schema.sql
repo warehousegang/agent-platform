@@ -603,3 +603,53 @@ GRANT SELECT, INSERT ON platform.mailboxes TO app_runtime;
 GRANT UPDATE (tag, run_as, senders, anyone, enabled, updated_at) ON platform.mailboxes TO app_runtime;
 GRANT SELECT, INSERT ON platform.held_mail TO app_runtime;
 GRANT UPDATE (decision, decided_by, decided_at, body) ON platform.held_mail TO app_runtime;
+
+
+-- ==== FAC-193: a client's staff sign in with an invite link and a passkey (ADR 0029) ====
+-- Control plane only: whoever could write here could sign in as anyone. No secret is stored. A link is kept as a hash,
+-- and a passkey as its public half. "email" is who the link was made for, so an id that's reused gets nobody in.
+CREATE TABLE IF NOT EXISTS platform.passkey_invites (
+  id         bigserial PRIMARY KEY,
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  user_id    text NOT NULL,
+  email      text NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  made_by    text NOT NULL,
+  made_at    timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  ended_at   timestamptz                  -- used, replaced or stopped
+);
+CREATE UNIQUE INDEX IF NOT EXISTS passkey_invites_one_open
+  ON platform.passkey_invites (tenant_id, user_id) WHERE ended_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS platform.passkeys (
+  credential_id bytea PRIMARY KEY,
+  tenant_id     text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  user_id       text NOT NULL,
+  email         text NOT NULL,
+  public_key    bytea NOT NULL,
+  sign_count    bigint NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_used_at  timestamptz,
+  UNIQUE (tenant_id, user_id)
+);
+
+-- A question the browser has to answer with a passkey: once, within minutes, in the browser that asked.
+CREATE TABLE IF NOT EXISTS platform.passkey_challenges (
+  browser_hash text PRIMARY KEY,
+  challenge    bytea NOT NULL,
+  invite_id    bigint REFERENCES platform.passkey_invites(id) ON DELETE CASCADE,  -- NULL when signing in
+  expires_at   timestamptz NOT NULL
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['passkey_invites','passkeys','passkey_challenges'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS control_plane ON platform.%I', t);
+    EXECUTE format('CREATE POLICY control_plane ON platform.%I TO %I USING (true) WITH CHECK (true)', t, current_user);
+    EXECUTE format('REVOKE ALL ON platform.%I FROM app_runtime', t);
+  END LOOP;
+END $$;

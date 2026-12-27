@@ -232,10 +232,11 @@ history, which takes a few seconds. See [ADR 0005](docs/adr/0005-public-demo-on-
 
 `python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
 
-## On AWS (written, not running)
+## On AWS
 
-`infra/aws` is Terraform for the same demo on ECS Fargate, RDS and Secrets Manager, behind CloudFront. Its tests run
-against a stand-in for AWS, and **nothing has been created in AWS yet**. See
+`infra/aws` is Terraform for the same demo on ECS Fargate, RDS and Secrets Manager, behind CloudFront. It was first
+created and started on real AWS on 2026-12-26. Its tests in CI run against a stand-in for AWS. What was and wasn't
+checked is in
 [ADR 0020](docs/adr/0020-aws-first-slice.md) and [the steps](infra/aws/README.md).
 
 ## A real CRM connector, and promotion to stable

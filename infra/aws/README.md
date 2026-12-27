@@ -13,8 +13,9 @@ The tests need Terraform 1.17. Creating it also works on 1.14, with the `init` c
 
 ## Create it
 
-You need Terraform 1.14 or later, Docker, and the AWS CLI signed in to the right account.
+You need Terraform 1.14 or later, Docker, and the AWS CLI 2.32 or later.
 
+0. Sign in with `aws login --profile switchyard`, then `export AWS_PROFILE=switchyard`. It lasts up to 12 hours.
 1. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill in the account id and email.
 2. `terraform init -test-directory=none`, then `terraform apply`. Read the plan before you say yes. Billing starts here. It makes everything
    but starts no app, because there's no image yet.
@@ -28,7 +29,8 @@ You need Terraform 1.14 or later, Docker, and the AWS CLI signed in to the right
    docker build --platform linux/arm64 -t "$REPO:$TAG" . && docker push "$REPO:$TAG"
    ```
 5. Set `image_tag` in `terraform.tfvars` to that tag and `terraform apply` again. The first start takes a few minutes,
-   because it fills the database and runs the evals. Then open `terraform output url`.
+   because it fills the database and runs the evals. Until then the site
+   shows a 502 and the log is empty. Then open the address `terraform output url` prints.
 
 A new version is steps 4 and 5 again. If it can't start, ECS goes back to the last one.
 

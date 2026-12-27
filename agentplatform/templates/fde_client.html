@@ -36,6 +36,18 @@
 </form></details>
 {% elif not demo and not sso %}<p class="note">This client is managed by its file in <code>tenants/</code>. Add its sign-in there.</p>{% endif %}
 </section>
+<section id="model" style="margin-bottom:40px">
+<h2>Model</h2>
+{% if model.provider == "offline" %}<p>This client's agents use the practice model, which follows a script. It isn't AI.</p>
+{% else %}<p>This client's agents use Claude (<code>{{ model.name }}</code>).</p>{% endif %}
+{% if model_test and model_test.outcome == "running" %}<p class="callout quiet"><span>Testing on <strong>{{ model_test.model }}</strong> since {{ model_test.started_at.strftime("%H:%M UTC") }}, asked for by {{ model_test.asked_by }}. It takes a few minutes. Reload the page to see the result.</span></p>
+{% elif model_test and model_test.outcome != "switched" %}<div class="callout" role="alert"><div><strong>{{ "The tests didn't pass on" if model_test.outcome == "refused" else "The test didn't finish on" }} {{ model_test.model }}, so nothing changed.</strong>
+  {% if model_test.reasons %}<ul style="margin:8px 0 0; padding-left:20px">{% for x in model_test.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}</div></div>{% endif %}
+{% if not demo and sign_in.here and offered and offered.name != model.name and not (model_test and model_test.outcome == "running") %}
+<form method="post" action="/fde/clients/{{ c.tenant }}/model"><div class="actions" style="margin:16px 0 0"><button type="submit">Test and switch to Claude</button></div>
+<p class="note" style="margin-top:8px">Runs this client's tests on <code>{{ offered.name }}</code> with sample documents. It switches only if they pass.</p></form>
+{% endif %}
+</section>
 <h2>Config checks</h2>
 {% if c.findings %}
 <table class="plain"><tr><th>Level</th><th>Problem</th><th>Fix</th></tr>

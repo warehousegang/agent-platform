@@ -376,3 +376,19 @@ file = "agentplatform/connect.py"
 find = "WHERE id = %s AND decision IS NULL RETURNING tenant_id, sso"
 replace = "WHERE id = %s RETURNING tenant_id, sso"
 test = "tests/test_connect_sign_in.py::test_only_the_request_that_was_shown_can_be_approved"
+
+[[break]]
+guarantee = "eval gate"
+name = "a client moves to claude even if its tests fail"
+file = "agentplatform/switch_model.py"
+find = """outcome = "switched" if ok else "refused\""""
+replace = """outcome = "switched\""""
+test = "tests/test_switch_model.py::test_a_client_that_fails_stays_as_it_was"
+
+[[break]]
+guarantee = "eval gate"
+name = "a client gets settings that were not the ones tested"
+file = "agentplatform/switch_model.py"
+find = "WHERE id = %s AND config_hash = %s RETURNING id"
+replace = "WHERE id = %s AND %s IS NOT NULL RETURNING id"
+test = "tests/test_switch_model.py::test_settings_that_changed_meanwhile_are_not_overwritten"

@@ -120,6 +120,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "AWS_DEFAULT_REGION", value = var.region },
       ] : [], var.workers > 0 ? [
       { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
+      ] : [], length(var.bedrock_models) > 0 ? [
+      { name = "CLIENT_MODEL", value = var.bedrock_models[0] }, # what an engineer can move a client to
       ] : [], local.demo ? [] : [
       { name = "PLATFORM_STAFF", value = jsonencode({
         sso    = { issuer = var.staff.issuer, client_id = var.staff.client_id }

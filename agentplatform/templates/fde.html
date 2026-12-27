@@ -5,7 +5,8 @@
 <p class="sub">Clients you're onboarding. You see configuration and health here; client data stays behind each
   client's own sign-in. <a href="/fde/catalog">Building blocks →</a></p>
 {% for a in adding %}
-{% if a.outcome == "running" %}<p class="callout quiet"><span><strong>{{ a.name }}</strong> is being tested, since {{ a.started_at.strftime("%H:%M UTC") }}. It's added if it passes. This takes a minute or two. Reload the page to see the result.</span></p>
+{% if a.outcome == "running" and a.waiting %}<p class="callout quiet"><span><strong>{{ a.name }}</strong> is waiting for another client's tests to finish. Its own start after that. Reload the page to see the result.</span></p>
+{% elif a.outcome == "running" %}<p class="callout quiet"><span><strong>{{ a.name }}</strong> is being tested, since {{ a.started_at.strftime("%H:%M UTC") }}. It's added if it passes. This takes a minute or two. Reload the page to see the result.</span></p>
 {% else %}<div class="callout" role="alert"><div><strong>{{ a.name }} wasn't added.</strong>
   <ul style="margin:8px 0; padding-left:20px">{% for x in a.reasons %}<li>{{ x }}</li>{% else %}<li>Its tests were cut off, most likely by an update to the site.</li>{% endfor %}</ul>
   <a href="/fde/new-client?again={{ a.id }}">Try again with what you typed</a></div></div>{% endif %}

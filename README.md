@@ -205,8 +205,8 @@ curl http://127.0.0.1:8000/v1/ingest/brightsmile-dental \
 ```
 
 A raw email works too, with `Content-Type: message/rfc822`. Send the same message twice and the second
-answer is the first one, marked `"duplicate": true`. Demo mode keeps this route closed, and it
-hasn't been connected to a real email provider.
+answer is the first one, marked `"duplicate": true`. Demo mode keeps this route closed. For real
+mail on AWS see [ADR 0028](docs/adr/0028-documents-by-email.md).
 
 The agent runs inside the request unless `RUN_QUEUE_URL` names an SQS queue. Then the answer is a 202 with
 `"status": "queued"`, and `python -m agentplatform.queue_worker` runs the agent
@@ -331,10 +331,10 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 ## Not built yet
 
-* **Email on real AWS.** A client can take documents by email ([ADR 0028](docs/adr/0028-documents-by-email.md)). It's built
-  and tested against stand-ins for SES, S3 and Lambda, and hasn't received a real email yet.
-* **Passkeys on real devices.** Tested with a stand-in for the device, and tried in Chromium with its simulated one
-  ([ADR 0029](docs/adr/0029-passkeys.md)).
+* **Automatic checks against real email and real devices.** Both worked when tried by hand on AWS on 2026-12-27: one
+  email from a real mailbox became a document and was handled by Claude, and one person signed in with a passkey made on
+  a laptop. CI still uses stand-ins for SES, S3, Lambda and the device
+  ([ADR 0028](docs/adr/0028-documents-by-email.md), [ADR 0029](docs/adr/0029-passkeys.md)). PDF attachments aren't read.
 * **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and

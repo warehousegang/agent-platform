@@ -90,8 +90,8 @@ resource "aws_ecs_task_definition" "app" {
   family                   = var.name
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = 512 # on 256 a demo run takes about 8 seconds, on 512 about 4
-  memory                   = 1024
+  cpu                      = var.app_cpu # on 256 a demo run takes about 8 seconds, on 512 about 4
+  memory                   = var.app_cpu * 2
   execution_role_arn       = aws_iam_role.start.arn
   task_role_arn            = one([for k, r in aws_iam_role.task : r.arn if k == "app"]) # none without a queue or Bedrock
 

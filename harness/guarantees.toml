@@ -475,3 +475,19 @@ find = """DELETE FROM platform.passkey_challenges WHERE browser_hash = %s
 replace = """UPDATE platform.passkey_challenges SET browser_hash = browser_hash WHERE browser_hash = %s
                               RETURNING"""
 test = "tests/test_passkeys.py::test_an_answer_counts_once_in_the_browser_that_asked"
+
+[[break]]
+guarantee = "eval gate"
+name = "client tests crowd each other until good clients fail"
+file = "agentplatform/turns.py"
+find = "_testing = threading.Lock()"
+replace = "_testing = threading.Semaphore(9)"
+test = "tests/test_turns.py::test_adding_and_switching_never_run_together"
+
+[[break]]
+guarantee = "FDE console"
+name = "an engineer reads a client's data in a failed correction"
+file = "agentplatform/evals.py"
+find = """why = [] if r["mode"] == "correction" else ["""
+replace = "why = ["
+test = "tests/test_turns.py::test_a_corrected_mistake_shows_no_reason"

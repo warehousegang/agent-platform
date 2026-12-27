@@ -36,4 +36,5 @@ passed is ever in use.
   model to every client, one at a time, each with its own test.
 * The tests are the shared ones until somebody adds tests for this client, so a pass means it handles the platform's
   standard cases, not this client's own paperwork.
-* The web app does the test's work, so pages may be slower while one runs.
+* The web app does the test's work, so pages may be slower while one runs. Since
+  [ADR 0030](0030-client-tests-take-turns.md) only one runs at a time.

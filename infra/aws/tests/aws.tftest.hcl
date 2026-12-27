@@ -144,6 +144,31 @@ run "app" {
   }
 }
 
+run "server_size_is_unchanged_unless_asked_for" {
+  assert {
+    condition     = tonumber(aws_ecs_task_definition.app.cpu) == 512 && tonumber(aws_ecs_task_definition.app.memory) == 1024
+    error_message = "The app runs on half a CPU and 1 GB by default."
+  }
+}
+
+run "bigger_server" {
+  variables {
+    app_cpu = 1024
+  }
+  assert {
+    condition     = tonumber(aws_ecs_task_definition.app.cpu) == 1024 && tonumber(aws_ecs_task_definition.app.memory) == 2048
+    error_message = "A whole CPU comes with 2 GB."
+  }
+}
+
+run "server_size_must_be_one_fargate_has" {
+  command = plan
+  variables {
+    app_cpu = 700
+  }
+  expect_failures = [var.app_cpu]
+}
+
 run "no_queue_unless_asked_for" {
   assert {
     condition = (

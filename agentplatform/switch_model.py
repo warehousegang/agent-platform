@@ -19,6 +19,7 @@ from .config import BEDROCK_MODEL, ModelConfig, TenantConfig, config_hash
 from .connect import _lock, status
 from .db import control_plane_tx
 from .onboarding import Refused, check_config
+from .turns import turn
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ def offered() -> ModelConfig | None:
 def latest(conn, tenant_id: str) -> dict | None:
     """The newest test, for the client's page. One that was cut off counts as failed."""
     return conn.execute(
-        f"""SELECT id, model->>'name' AS model, asked_by, started_at, reasons,
+        f"""SELECT id, model->>'name' AS model, asked_by, started_at, reasons, waiting,
                    CASE WHEN outcome IS NULL AND started_at < now() - interval '{GIVEN_UP_AFTER}'
                         THEN 'failed' ELSE coalesce(outcome, 'running') END AS outcome
               FROM platform.model_tests WHERE tenant_id = %s ORDER BY id DESC LIMIT 1""", (tenant_id,)).fetchone()
@@ -80,8 +81,13 @@ def start(cfg: TenantConfig, by: str) -> None:
 
 
 def run(cfg: TenantConfig, test_id: int) -> str:
-    """Test the client on the model and switch it only if the gate passes. Returns the outcome."""
-    from .evals import gate_verdict, record_results, run_suite, summarize
+    """Test the client on the model, when its turn comes, and switch it only if the gate passes."""
+    with turn("model_tests", test_id):
+        return _run(cfg, test_id)
+
+
+def _run(cfg: TenantConfig, test_id: int) -> str:
+    from .evals import failures, gate_verdict, record_results, run_suite, summarize
 
     with control_plane_tx() as conn:
         model = ModelConfig.model_validate(
@@ -94,8 +100,7 @@ def run(cfg: TenantConfig, test_id: int) -> str:
             summary = summarize(run_suite([proposed], TRIALS, model.name), [proposed]) | {"model": model.name}
             ok, reasons = gate_verdict(summary)
             outcome = "switched" if ok else "refused"
-            reasons += [f"Test '{r['scenario']}' passed {r['passed']} of {r['k']} times"
-                        for r in summary["scenarios"] if not (ok or r["pass_k"])]
+            reasons += [] if ok else failures(summary)
     except Exception:
         log.exception("model test %s for %s broke", test_id, cfg.id)
         outcome, reasons = "failed", ["The test broke before it finished. The app's log says why."]

@@ -34,6 +34,12 @@ You need Terraform 1.14 or later, Docker, and the AWS CLI 2.32 or later.
 
 A new version is steps 4 and 5 again. If it can't start, ECS goes back to the last one.
 
+## A bigger server
+
+`app_cpu = 1024` in `terraform.tfvars` gives the web app a whole CPU and 2 GB instead of half and 1 GB, for about $14 a
+month more. Client tests started from the site run on it, one at a time
+([ADR 0030](../../docs/adr/0030-client-tests-take-turns.md)).
+
 ## Queue and workers
 
 `workers = 1` in `terraform.tfvars` adds a queue and one worker that runs the agents

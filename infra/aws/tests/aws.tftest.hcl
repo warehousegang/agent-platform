@@ -321,3 +321,12 @@ run "cost" {
     error_message = "This slice is one small copy of each thing."
   }
 }
+
+run "encrypted_connections_only_and_no_change_on_every_apply" {
+  command = plan
+  assert {
+    condition = [for p in aws_db_parameter_group.main.parameter : [p.name, p.value, p.apply_method]] == [
+    ["rds.force_ssl", "1", "pending-reboot"]]
+    error_message = "Say apply_method the way AWS reports it, or every apply shows a change that does nothing."
+  }
+}

@@ -69,9 +69,25 @@ needed. `SITE` is what `terraform output -raw url` prints.
    ```
 3. The demo's invented clients can't be removed from its database, so start with an empty one. **This deletes the demo's
    data:** `terraform apply -replace=aws_db_instance.main`. Read the plan first.
-4. When the new version is up, go back to the app in Okta: General, Client Credentials, **Public key / Private key**, **Use a
-   URL to fetch keys dynamically**, and give it `SITE/sso/keys`.
+4. When the new version is up, go back to the app's General tab in Okta. The order matters:
+   1. In **Public keys**, choose **Use a URL to fetch keys dynamically**, give it `SITE/sso/keys`, save, and reload the page.
+   2. In **Client Credentials**, choose **Public key / Private key**, tick **Require PKCE**, save, and reload.
+
+   The other way round, Okta goes back to **Client secret** without a clear error, and signing in says the provider didn't
+   accept it. The app's log then has Okta's reason.
 5. Open `SITE/login` and choose the staff sign-in.
+
+## A client's own Okta
+
+The client makes the same kind of app in their Okta (steps 1 and 4 above), and then:
+
+1. Under Directory, Groups, they make a group for managers and one for staff, put people in them, and assign both groups to
+   the app.
+2. On the app's **Sign On** tab, under Token claims, **Show legacy configuration**, Group Claims: type **Filter**, name
+   `groups`, and a rule that matches those groups, such as **Starts with** `switchyard-`.
+3. An engineer enters the address, client ID and group names under **Staff sign-in** on the client's page, and an admin
+   approves it on Portfolio ([ADR 0026](../../docs/adr/0026-connecting-a-clients-sign-in.md)).
+4. Their staff sign in at `SITE/login` with the company ID.
 
 ## The state file
 

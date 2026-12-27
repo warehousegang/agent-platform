@@ -1,6 +1,7 @@
 # 5. Public demo on Railway, read-only, offline model, sleeps when idle
 
-**Status:** accepted
+**Status:** hosting retired on 2026-12-27. The public copy on Railway was taken down, and a tour on the author's site
+replaced it. `DEMO_MODE` and its limits stay as described here.
 
 ## Context
 The platform needs a link people can open, not just a repo. It must cost close to nothing when

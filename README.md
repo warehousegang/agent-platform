@@ -1,6 +1,6 @@
 # switchyard
 
-**Live:** https://agent-platform-production-1beb33a4.up.railway.app/
+**Take the tour:** https://thomashoward.dev/projects/switchyard/
 
 ![The demo's front page, with a seat for each kind of user](docs/img/landing.png)
 
@@ -205,7 +205,7 @@ curl http://127.0.0.1:8000/v1/ingest/brightsmile-dental \
 ```
 
 A raw email works too, with `Content-Type: message/rfc822`. Send the same message twice and the second
-answer is the first one, marked `"duplicate": true`. The public demo keeps this route closed, and it
+answer is the first one, marked `"duplicate": true`. Demo mode keeps this route closed, and it
 hasn't been connected to a real email provider.
 
 The agent runs inside the request unless `RUN_QUEUE_URL` names an SQS queue. Then the answer is a 202 with
@@ -243,26 +243,13 @@ A client without a provider doesn't need one. An admin opens **Portfolio**, then
 each person. They open it once, make a passkey, and sign in with that. A passkey works only at the address it was made
 at, so set `PLATFORM_PUBLIC_URL` first ([ADR 0029](docs/adr/0029-passkeys.md)).
 
-## Public demo (Railway)
+## Demo mode
 
-`DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
+`DEMO_MODE=1` turns on a landing page with one-click sign-in as a fictional client user or the
 platform admin, and a capped "Run the intake agent" button. Demo runs always use the offline
 model (no AI spend), and the JSON API's tenant routes are closed. The first start adds eight weeks of labeled sample
-history, which takes a few seconds. See [ADR 0005](docs/adr/0005-public-demo-on-railway.md).
-
-1. New Railway project → Deploy from GitHub → this repo. It builds from the `Dockerfile`.
-2. Add a PostgreSQL database to the project.
-3. On the app service, set variables:
-   * `OWNER_DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
-   * `APP_RUNTIME_PASSWORD` = a random string
-   * `PLATFORM_SIGNING_SECRET` = a random string of 32+ characters
-   * `DEMO_MODE` = `1`
-
-   Don't set `DATABASE_URL`: the app derives it for the `app_runtime` role. If it ever points at
-   an account that can bypass row-level security, the app refuses to start.
-4. Generate a public domain, and turn on Serverless so the app sleeps when idle.
-
-`python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
+history, which takes a few seconds. A public copy ran on Railway until 2026-12-27
+([ADR 0005](docs/adr/0005-public-demo-on-railway.md)).
 
 ## On AWS
 
@@ -283,7 +270,7 @@ no leaks, creating three contacts and then updating them with no duplicates. The
 failed, because HubSpot rejects `.example` email addresses and the fake accepted them; the fake now
 rejects them too. HubSpot's 409 for an existing contact was real, but the search-index lag that leads
 to it was simulated, and rate limits, 5xx errors and timeouts are still tested only against the fake.
-In this repo Lakeshore stays on the mock CRM, because CI holds no HubSpot token and the public demo
+In this repo Lakeshore stays on the mock CRM, because CI holds no HubSpot token and demo mode
 runs offline. Each client's token is a host variable named in its YAML, never stored in the repo,
 and evals use a separate test-account token so they never write to the client's CRM:
 

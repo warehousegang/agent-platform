@@ -399,6 +399,9 @@ def mail_page(request: Request, ap_session: str | None = Cookie(default=None)):
             raise HTTPException(403, "your role may not add documents")
         found = {"box": mailbox.settings_of(conn, p.tenant_id), "held": mailbox.held(conn),
                  "held_count": mailbox.count_held(conn), "waiting": count_waiting(conn)}
+        if not found["box"]["tag"]:  # a start for the list: the client's own people. Nothing is on until they save
+            users = conn.execute("SELECT email FROM platform.users ORDER BY email").fetchall()
+            found["box"]["senders"] = [u["email"] for u in users]
     return templates.TemplateResponse(request, "mail.html", {
         "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", **found})
 

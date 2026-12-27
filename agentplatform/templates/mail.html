@@ -23,7 +23,7 @@
     <button type="submit" name="decision" value="discard" class="btn-ghost">Discard</button></form>
 </div>{% endfor %}{% if held_count > held|length %}<p class="note">Showing the newest {{ held|length }}.</p>{% endif %}{% endif %}
 
-<h2>Settings</h2>
+<h2 style="margin-top:40px">Settings</h2>
 <form method="post" action="/mail">
   <label class="choice"><input type="checkbox" name="enabled" value="yes"{% if box.enabled or not box.tag %} checked{% endif %}> Take documents by email</label>
   <fieldset style="border:0; padding:0; margin:24px 0 0"><legend style="font-weight:600; padding:0; margin-bottom:10px">Whose mail goes straight to the agent</legend>

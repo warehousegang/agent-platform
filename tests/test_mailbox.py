@@ -311,6 +311,13 @@ def test_mailboxes_and_waiting_mail_are_isolated_in_the_database(box):
         assert [r["tenant_id"] for r in conn.execute("SELECT tenant_id FROM platform.mailboxes")] == [other.id]
 
 
+def test_the_page_suggests_the_clients_own_people_first(make_tenant):
+    cfg = make_tenant(users=USERS)
+    page = signed_in(cfg.id).get("/mail").text
+    assert "dana@t.example\nlee@t.example" in page and "It's off" in page
+    assert rows(cfg.id, "SELECT 1 FROM platform.mailboxes") == []  # looking changes nothing
+
+
 def test_settings_are_checked_and_logged(box):
     cfg, _ = box("Jo@Elm.example, @parts.example\n")
     assert rows(cfg.id, "SELECT senders, anyone FROM platform.mailboxes") == [

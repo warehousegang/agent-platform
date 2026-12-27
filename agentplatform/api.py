@@ -26,6 +26,7 @@ def _mount_pages() -> None:
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     from .ingest import router as ingest_router
+    from .mailbox import router as mail_router
     from .settings import demo_mode
     from .sso import router as sso_router
     from .web import router, sign_in_ways, templates
@@ -33,6 +34,7 @@ def _mount_pages() -> None:
     app.include_router(router)
     app.include_router(sso_router)
     app.include_router(ingest_router)
+    app.include_router(mail_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.exception_handler(StarletteHTTPException)

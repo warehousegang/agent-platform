@@ -89,6 +89,21 @@ The client makes the same kind of app in their Okta (steps 1 and 4 above), and t
    approves it on Portfolio ([ADR 0026](../../docs/adr/0026-connecting-a-clients-sign-in.md)).
 4. Their staff sign in at `SITE/login` with the company ID.
 
+## Documents by email
+
+`mail_domain = "mail.example.com"` in `terraform.tfvars` lets clients take documents by email
+([ADR 0028](../../docs/adr/0028-documents-by-email.md)). It costs next to nothing: AWS charges $0.10 for 1,000 emails,
+and $0.40 a month for the key. It needs `staff`, and an `image_tag` built after email was added.
+
+**Use a subdomain that gets no mail today.** On the domain itself it would take over all of its mail.
+
+1. `terraform init -test-directory=none` again, because this part uses one more provider. Then `terraform apply`.
+2. `terraform output mail_dns_records` prints one MX and three CNAME records. Add them where the domain's DNS is managed.
+   Change nothing that's already there. AWS usually sees them within the hour.
+3. A manager at the client opens **Documents**, then **Email settings**, and turns it on. That shows the address.
+
+An account has one active set of SES receipt rules in each region, and this makes ours the active one.
+
 ## The state file
 
 The state stays on your machine in `terraform.tfstate`, which git ignores. It holds no passwords, but keep it:

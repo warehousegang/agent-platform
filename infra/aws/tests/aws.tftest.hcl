@@ -1,6 +1,8 @@
 # Runs the whole configuration against a stand-in for AWS: no account, no network, nothing created.
 # That proves what the code asks for. It can't prove that AWS accepts it.
 
+mock_provider "archive" {}
+
 mock_provider "aws" {
   mock_data "aws_availability_zones" {
     defaults = { names = ["zone-a", "zone-b", "zone-c"] }
@@ -31,6 +33,21 @@ mock_provider "aws" {
   }
   mock_resource "aws_cloudfront_distribution" {
     defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
+  }
+  mock_resource "aws_secretsmanager_secret" {
+    defaults = { arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:mock" }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::mock" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:us-east-1:123456789012:log-group:mock" }
+  }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:us-east-1:123456789012:function:mock" }
+  }
+  mock_resource "aws_ses_domain_dkim" {
+    defaults = { dkim_tokens = ["one", "two", "three"] }
   }
   mock_ephemeral "aws_secretsmanager_secret_version" {
     defaults = { secret_string = "not-a-real-password" }
@@ -329,4 +346,108 @@ run "encrypted_connections_only_and_no_change_on_every_apply" {
     ["rds.force_ssl", "1", "pending-reboot"]]
     error_message = "Say apply_method the way AWS reports it, or every apply shows a change that does nothing."
   }
+}
+
+run "no_mail_unless_asked_for" {
+  assert {
+    condition = (
+      length(aws_ses_receipt_rule.mail) + length(aws_s3_bucket.mail) + length(aws_lambda_function.mail) + length(aws_sqs_queue.mail) == 0
+      && !strcontains(aws_ecs_task_definition.app.container_definitions, "MAIL_")
+      && !contains(keys(aws_secretsmanager_secret.app), "mail-key")
+      && output.mail_dns_records == []
+    )
+    error_message = "Without a mail domain nothing may take in mail."
+  }
+}
+
+run "mail" {
+  variables {
+    mail_domain = "mail.example.com"
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  assert {
+    condition = (
+      aws_ses_receipt_rule.mail[0].recipients == toset(["mail.example.com"])
+      && aws_ses_receipt_rule.mail[0].scan_enabled
+      && one(aws_ses_receipt_rule.mail[0].s3_action).topic_arn == aws_sns_topic.mail[0].arn
+      && aws_ses_active_receipt_rule_set.mail[0].rule_set_name == aws_ses_receipt_rule_set.mail[0].rule_set_name
+    )
+    error_message = "Mail must be scanned, stored and announced, and only for the one domain."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.mail[0].block_public_policy && aws_s3_bucket_public_access_block.mail[0].restrict_public_buckets
+      && one(one(aws_s3_bucket_lifecycle_configuration.mail[0].rule).expiration).days == 30
+      && jsondecode(aws_s3_bucket_policy.mail[0].policy).Statement[0].Condition.StringEquals == {
+        "aws:SourceAccount" = "123456789012"
+        "aws:SourceArn"     = "arn:aws:ses:us-east-1:123456789012:receipt-rule-set/switchyard-mail:receipt-rule/clients"
+      }
+    )
+    error_message = "Only our own rule may store mail, nobody outside may read it, and it goes after 30 days."
+  }
+
+  assert {
+    condition = toset(flatten([for s in jsondecode(aws_iam_role_policy.mail[0].policy).Statement : s.Action])) == toset([
+      "s3:GetObject", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "secretsmanager:GetSecretValue",
+      "logs:CreateLogStream", "logs:PutLogEvents",
+    ])
+    error_message = "The mail function may read mail and hand it over, and nothing else."
+  }
+
+  assert {
+    condition = (
+      contains([for s in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets : s.name], "MAIL_KEY")
+      && contains(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment, { name = "MAIL_DOMAIN", value = "mail.example.com" })
+      && toset(keys(aws_lambda_function.mail[0].environment[0].variables)) == toset(["APP_URL", "BUCKET", "KEY_ARN"])
+    )
+    error_message = "The key must come from Secrets Manager. The function gets its name, not its value."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_sqs_queue.mail[0].redrive_policy).deadLetterTargetArn == aws_sqs_queue.mail_dead[0].arn
+      && contains(keys(aws_cloudwatch_metric_alarm.app), "mail-dead-letters")
+      && aws_lambda_event_source_mapping.mail[0].batch_size == 1
+    )
+    error_message = "Mail nobody can deal with must be kept and raise an alarm."
+  }
+
+  assert {
+    condition = jsonencode(output.mail_dns_records) == jsonencode(concat(
+      [{ type = "MX", name = "mail.example.com", value = "10 inbound-smtp.us-east-1.amazonaws.com" }],
+      [for t in ["one", "two", "three"] : { type = "CNAME", name = "${t}._domainkey.mail.example.com", value = "${t}.dkim.amazonses.com" }],
+    ))
+    error_message = "Every DNS record must be under the mail domain, never on the domain itself."
+  }
+}
+
+run "mail_not_on_the_domain_itself" {
+  command = plan
+
+  variables {
+    mail_domain = "example.com"
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  expect_failures = [var.mail_domain]
+}
+
+run "mail_needs_staff" {
+  command = plan
+
+  variables {
+    mail_domain = "mail.example.com"
+  }
+
+  expect_failures = [var.mail_domain]
 }

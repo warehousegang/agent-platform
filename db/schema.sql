@@ -557,3 +557,49 @@ BEGIN
   EXECUTE format('CREATE POLICY control_plane ON platform.new_clients TO %I USING (true) WITH CHECK (true)', current_user);
 END $$;
 REVOKE ALL ON platform.new_clients FROM app_runtime;
+
+-- ==== FAC-190: a client takes documents by email (ADR 0028) ====
+-- Whether a client has an address and who may write to it. Its own staff decide, so it isn't in the config.
+CREATE TABLE IF NOT EXISTS platform.mailboxes (
+  tenant_id  text PRIMARY KEY REFERENCES platform.tenants(id) ON DELETE CASCADE DEFAULT platform.current_tenant(),
+  tag        text NOT NULL CHECK (length(tag) >= 12),  -- the unguessable part of the address
+  run_as     text NOT NULL,                            -- whose roles its runs have
+  senders    text[] NOT NULL DEFAULT '{}',             -- addresses, or @company.com for a whole domain
+  anyone     boolean NOT NULL DEFAULT false,
+  enabled    boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Mail that waits for a person. Kept apart from documents, so no agent can find it.
+CREATE TABLE IF NOT EXISTS platform.held_mail (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE DEFAULT platform.current_tenant(),
+  message_id text NOT NULL,
+  sender     text NOT NULL,
+  title      text NOT NULL,
+  body       text NOT NULL,               -- emptied once decided
+  reasons    text[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  decision   text CHECK (decision IN ('let_in', 'discarded')),  -- NULL while it waits
+  decided_by text,
+  decided_at timestamptz,
+  UNIQUE (tenant_id, message_id)
+);
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['mailboxes','held_mail'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON platform.%I', t);
+    EXECUTE format('CREATE POLICY tenant_isolation ON platform.%I USING (tenant_id = platform.current_tenant()) '
+                   'WITH CHECK (tenant_id = platform.current_tenant())', t);
+    EXECUTE format('DROP POLICY IF EXISTS control_plane ON platform.%I', t);
+    EXECUTE format('CREATE POLICY control_plane ON platform.%I TO %I USING (true) WITH CHECK (true)', t, current_user);
+  END LOOP;
+END $$;
+GRANT SELECT, INSERT ON platform.mailboxes TO app_runtime;
+GRANT UPDATE (tag, run_as, senders, anyone, enabled, updated_at) ON platform.mailboxes TO app_runtime;
+GRANT SELECT, INSERT ON platform.held_mail TO app_runtime;
+GRANT UPDATE (decision, decided_by, decided_at, body) ON platform.held_mail TO app_runtime;

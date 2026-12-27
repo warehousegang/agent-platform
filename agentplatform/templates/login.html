@@ -1,27 +1,34 @@
-{% extends "base.html" %}
+{% extends "_split.html" %}
 {% block title %}Sign in · Switchyard{% endblock %}
-{% block body %}
-<h1>Sign in</h1>
+{% block entry %}
+<div style="max-width:420px">
+<h2 style="font-size:24px; margin-bottom:6px">Sign in</h2>
 {% if sso %}
-<p class="sub">Sign in through your company's identity provider.</p>
-<form method="get" action="/sso/start" style="max-width:560px; margin-bottom:36px">
+<p class="sub" style="margin:0 0 24px">Use the account you already have at your company.</p>
+{% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+<form method="get" action="/sso/start">
   <label for="sso-tenant">Company ID</label>
-  <input id="sso-tenant" name="tenant" required pattern="[a-z0-9][a-z0-9-]{1,62}" placeholder="northwind-hvac"
-         autocomplete="organization" spellcheck="false">
-  <div class="actions"><button type="submit">Sign in with your identity provider</button></div>
+  <input id="sso-tenant" name="tenant" required pattern="[a-z0-9][a-z0-9\-]{1,62}" placeholder="your-company"
+         title="Lowercase letters, numbers and dashes" autocomplete="organization" autocapitalize="none"
+         spellcheck="false" autofocus aria-describedby="sso-hint">
+  <p id="sso-hint" class="note" style="margin-top:8px">Don't know it? Ask whoever set up Switchyard at your company.</p>
+  <button type="submit" style="width:100%; justify-content:center; margin-top:20px">Sign in with your identity provider</button>
 </form>
-{% endif %}
+{% elif error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
 {% if staff %}
-<p class="sub">Switchyard staff: <a href="/sso/platform/login">sign in with your work account</a>.</p>
+<p style="margin:28px 0 0; padding-top:20px; border-top:1px solid var(--line)">Work at Switchyard?
+  <a href="/sso/platform/login">Use the staff sign-in</a></p>
 {% endif %}
 {% if sso or staff %}
-<p class="sub">Or paste a platform user token.</p>
+<details style="margin-top:20px"{% if token_error %} open{% endif %}><summary>Use an access token</summary>
 {% else %}
-<p class="sub">Paste a user token. Generate one with <code>python -m agentplatform.tokens</code>.</p>
+<p class="sub" style="margin:0 0 20px">Paste a user token. Generate one with <code>python -m agentplatform.tokens</code>.</p>
 {% endif %}
-<form method="post" action="/login" style="max-width:560px">
-  {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <textarea name="token" required {% if not (sso or staff) %}autofocus{% endif %}></textarea>
-  <div class="actions"><button type="submit">Sign in</button></div>
+<form method="post" action="/login"{% if sso or staff %} style="margin-top:14px"{% endif %}>
+  <label for="token">Access token</label>
+  <textarea id="token" name="token" required spellcheck="false"{% if not (sso or staff) %} autofocus{% endif %}></textarea>
+  <div class="actions"><button type="submit"{% if sso or staff %} class="btn-ghost"{% endif %}>Sign in with a token</button></div>
 </form>
+{% if sso or staff %}</details>{% endif %}
+</div>
 {% endblock %}

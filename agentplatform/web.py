@@ -94,10 +94,10 @@ def home(request: Request, ap_session: str | None = Cookie(default=None)):
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, **_sign_in_ways()})
+    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, **sign_in_ways()})
 
 
-def _sign_in_ways() -> dict:
+def sign_in_ways() -> dict:
     """Offer an identity provider only where one is set up, and never in the demo."""
     from .sso import any_tenant_has_sso
     from .staff import staff
@@ -109,8 +109,8 @@ def _sign_in_ways() -> dict:
 def login(request: Request, token: str = Form(...)):
     token = token.strip()
     if _page_principal(token) is None:
-        return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid.",
-                                                                  **_sign_in_ways()}, status_code=401)
+        return templates.TemplateResponse(request, "login.html", {
+            "who": None, "error": "That token isn't valid.", "token_error": True, **sign_in_ways()}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=3600)

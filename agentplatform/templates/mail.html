@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Email · Switchyard{% endblock %}
+{% block body %}
+<style>
+  .choice { display:flex; gap:10px; align-items:baseline; font-weight:400; margin:0 0 10px; } .choice input { width:auto; }
+  .address { font:600 18px var(--mono, monospace); overflow-wrap:anywhere; margin:0; }
+</style>
+<p style="margin:0 0 12px"><a href="/documents">All documents</a></p>
+<h1>Documents by email</h1>
+<p class="sub">Forward a form to this address and the agent works on it, as if you had added it yourself.</p>
+{% if box.enabled %}<div class="callout quiet"><p class="address">{{ box.address }}</p></div>
+{% else %}<p class="callout quiet">It's off. {{ "Mail to your address is thrown away." if box.tag else "Turn it on below to get an address." }}</p>{% endif %}
+
+{% if held %}<h2>Waiting for you, {{ held_count }}</h2>
+<p class="sub">The agent hasn't seen these. Let one in only if you know what it is.</p>
+{% for h in held %}<div class="box" style="min-height:0; margin-bottom:20px">
+  <h3 style="margin:0; overflow-wrap:anywhere">{{ h.title }}</h3>
+  <p class="sub" style="overflow-wrap:anywhere">From {{ h.sender or "an unknown sender" }}, {{ h.created_at.strftime("%b %d, %H:%M") }} UTC</p>
+  <p>{% for r in h.reasons %}<span class="pill needs_review">{{ r }}</span> {% endfor %}</p>
+  <details><summary>Read it</summary><div class="box doc" style="margin-top:12px">{{ h.body }}</div></details>
+  <form method="post" action="/mail/{{ h.id }}" class="actions">
+    <button type="submit" name="decision" value="let_in">Let it in</button>
+    <button type="submit" name="decision" value="discard" class="btn-ghost">Discard</button></form>
+</div>{% endfor %}{% if held_count > held|length %}<p class="note">Showing the newest {{ held|length }}.</p>{% endif %}{% endif %}
+
+<h2 style="margin-top:40px">Settings</h2>
+<form method="post" action="/mail">
+  <label class="choice"><input type="checkbox" name="enabled" value="yes"{% if box.enabled or not box.tag %} checked{% endif %}> Take documents by email</label>
+  <fieldset style="border:0; padding:0; margin:24px 0 0"><legend style="font-weight:600; padding:0; margin-bottom:10px">Whose mail goes straight to the agent</legend>
+    <label class="choice"><input type="radio" name="who" value="listed"{% if not box.anyone %} checked{% endif %}> Only the senders I list. Mail from others waits here for you.</label>
+    <label class="choice"><input type="radio" name="who" value="anyone"{% if box.anyone %} checked{% endif %}> Anyone. Choose this if new customers write to this address.</label></fieldset>
+  <label for="senders" style="margin-top:16px">Senders</label>
+  <textarea id="senders" name="senders" rows="5" style="max-width:560px" placeholder="jo@company.com&#10;@company.com">{{ box.senders|join("\n") }}</textarea>
+  <p class="note" style="margin-top:6px">One on each line. @company.com means everyone at that company. Attachments aren't read yet.</p>
+  {% if box.tag %}<label class="choice" style="margin-top:16px"><input type="checkbox" name="new_address" value="yes"> Give me a new address. The old one stops working.</label>{% endif %}
+  <div class="actions"><button type="submit">Save</button></div>
+</form>
+{% endblock %}

@@ -54,6 +54,22 @@ variable "bedrock_models" {
   }
 }
 
+variable "mail_domain" {
+  description = "Where clients' email addresses live, such as mail.example.com. Use a subdomain that gets no mail today. Empty means no email."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.mail_domain == "" || can(regex("^[a-z0-9-]+(\\.[a-z0-9-]+){2,}$", var.mail_domain))
+    error_message = "Use a subdomain in lower case, such as mail.example.com. On the domain itself this would take over all its mail."
+  }
+
+  validation {
+    condition     = var.mail_domain == "" || var.staff != null
+    error_message = "Email needs staff: in demo mode the site accepts no documents."
+  }
+}
+
 variable "secrets_version" {
   description = "Raise by one to replace every password and the signing secret. Signs everyone out."
   type        = number

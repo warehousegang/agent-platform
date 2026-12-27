@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from email import policy as email_policy
 from email.parser import BytesParser
@@ -48,7 +49,7 @@ UPLOADS_PER_HOUR = 200    # per client, for documents staff add
 MAX_ATTEMPTS = 3
 TASK = "Process the new document."  # fixed, so a sender can't write the agent's instructions
 
-OURS = ("upload:", "document:")  # message ids made here, for documents staff add. A sender may not use them
+OURS = ("upload:", "document:", "mail:")  # message ids made here. A sender may not use them
 
 CLIENT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}\Z")
 
@@ -166,8 +167,12 @@ def lock_ingests(conn, tenant_id: str) -> None:
 
 
 def _claim(cfg: TenantConfig, p: Principal, m: Message, agent: str, acl_roles: list[str],
-           max_per_hour: int, event: str = "message_ingested") -> tuple[dict, bool]:
-    """Take this message, storing its document the first time. Returns its row, and whether to run it now."""
+           max_per_hour: int, event: str = "message_ingested",
+           also: Callable | None = None) -> tuple[dict, bool]:
+    """Take this message, storing its document the first time. Returns its row, and whether to run it now.
+
+    ``also`` is done in the same transaction as storing it, so both happen or neither does.
+    """
     with tenant_tx(cfg.id) as conn:
         lock_ingests(conn, cfg.id)
         row = conn.execute(
@@ -176,10 +181,10 @@ def _claim(cfg: TenantConfig, p: Principal, m: Message, agent: str, acl_roles: l
                  FROM platform.ingests i LEFT JOIN platform.runs r ON r.id = i.run_id
                 WHERE i.message_id = %s""", (CLAIM_MINUTES, m.message_id)).fetchone()
         if row is None:
-            recent = conn.execute(  # senders and staff have a limit each, so neither can use up the other's
+            recent = conn.execute(  # senders, emails and staff have a limit each, so none can use up another's
                 """SELECT count(*) AS n FROM platform.ingests WHERE created_at > now() - interval '1 hour'
-                      AND starts_with(message_id, 'upload:') = %s""",
-                (m.message_id.startswith(OURS),)).fetchone()["n"]
+                      AND starts_with(message_id, 'upload:') = %s AND starts_with(message_id, 'mail:') = %s""",
+                (m.message_id.startswith("upload:"), m.message_id.startswith("mail:"))).fetchone()["n"]
             if recent >= max_per_hour:
                 raise HTTPException(429, "hourly ingest limit reached", headers={"Retry-After": "600"})
             doc = conn.execute(
@@ -192,6 +197,8 @@ def _claim(cfg: TenantConfig, p: Principal, m: Message, agent: str, acl_roles: l
                             VALUES (%s, %s, %s, %s)""",
                          (p.user_id, agent, event, json.dumps({"document_id": doc})))
             _line_up(conn, p, row)
+            if also:
+                also(conn)
             return row, True
         return _claim_again(conn, p, row, m.digest)
 
@@ -246,6 +253,11 @@ def process(cfg: TenantConfig, m: Message) -> dict:
     p = _service_user(cfg)
     row, run_now = _claim(cfg, p, m, cfg.ingest.agent, cfg.ingest.acl_roles or cfg.roles.get("read_document", []),
                           cfg.ingest.max_per_hour)
+    return _run_claimed(cfg, p, m, cfg.ingest.agent, row, run_now)
+
+
+def _run_claimed(cfg: TenantConfig, p: Principal, m: Message, agent: str, row: dict, run_now: bool) -> dict:
+    """Queue or run a message a machine sent, and say how it went. An error asks for it to be sent again."""
     answer = {"document_id": row["document_id"], "attachments_ignored": m.attachments}
     if run_now and run_queue.enabled():
         if not _send_note(cfg, row):
@@ -255,7 +267,7 @@ def process(cfg: TenantConfig, m: Message) -> dict:
     if not run_now:
         return {**answer, "run_id": row["run_id"], "status": row["status"] or "failed", "duplicate": True}
     try:
-        result = run_document(cfg, p, row, cfg.ingest.agent)
+        result = run_document(cfg, p, row, agent)
     except AgentNotAllowed as exc:
         raise HTTPException(503, f"ingest isn't set up: {exc}") from exc
     if result.status == "failed" and row["attempts"] < MAX_ATTEMPTS:  # e.g. the model is down: ask for a redelivery

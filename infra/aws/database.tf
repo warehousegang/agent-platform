@@ -2,7 +2,10 @@
 # "ephemeral" values live only while Terraform runs, and "_wo" (write-only) arguments aren't saved.
 
 locals {
-  secrets = toset(["owner-db-password", "app-runtime-password", "signing-secret"])
+  secrets = toset(concat(
+    ["owner-db-password", "app-runtime-password", "signing-secret"],
+    var.mail_domain == "" ? [] : ["mail-key"], # shared by the mail function and the app
+  ))
 }
 
 ephemeral "random_password" "new" {

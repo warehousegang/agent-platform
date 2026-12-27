@@ -392,3 +392,35 @@ file = "agentplatform/switch_model.py"
 find = "WHERE id = %s AND config_hash = %s RETURNING id"
 replace = "WHERE id = %s AND %s IS NOT NULL RETURNING id"
 test = "tests/test_switch_model.py::test_settings_that_changed_meanwhile_are_not_overwritten"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "mail is taken for a client without its secret tag"
+file = "agentplatform/mailbox.py"
+find = "return (cfg, box) if usable and match else None"
+replace = "return (cfg, box) if usable else None"
+test = "tests/test_mailbox.py::test_the_client_comes_only_from_the_address_and_its_tag"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "mail that waits is visible to other clients"
+file = "db/schema.sql"
+find = "ARRAY['mailboxes','held_mail'] LOOP"
+replace = "ARRAY['mailboxes'] LOOP"
+test = "tests/test_mailbox.py::test_mailboxes_and_waiting_mail_are_isolated_in_the_database"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "anyone can post mail as if they were our own function"
+file = "agentplatform/mailbox.py"
+find = "if not (good and match):"
+replace = "if not good:"
+test = "tests/test_mailbox.py::test_only_our_own_function_can_deliver_mail"
+
+[[break]]
+guarantee = "validated writes"
+name = "mail whose sender was not confirmed goes to the agent"
+file = "agentplatform/mailbox.py"
+find = """if mail.verdicts.dmarc != "PASS" or not sender:"""
+replace = """if mail.verdicts.dmarc == "FAIL":"""
+test = "tests/test_mailbox.py::test_untrusted_mail_waits_for_a_person"

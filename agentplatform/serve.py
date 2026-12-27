@@ -8,6 +8,7 @@ Refuses to start unless the deployment is safe:
 * The runtime database role is not a superuser and cannot bypass row-level security. Pointing
   DATABASE_URL at the owner account by mistake would silently turn tenancy off, so this is
   checked against the live database, not assumed.
+* If staff sign-in is set up, its settings are complete and no client uses the same identity provider.
 
 If DATABASE_URL isn't set, the runtime connection is derived from OWNER_DATABASE_URL with the
 ``app_runtime`` role and APP_RUNTIME_PASSWORD, and that password is applied to the role.
@@ -33,6 +34,17 @@ def check_signing_secret() -> None:
     secret = os.environ.get("PLATFORM_SIGNING_SECRET", "")
     if not secret or secret == DEV_SIGNING_SECRET or len(secret) < 32:
         raise UnsafeConfig("PLATFORM_SIGNING_SECRET must be set to a random value of at least 32 characters")
+
+
+def check_staff() -> None:
+    from .sso import SSOError, party_by_issuer
+    from .staff import StaffError, staff
+
+    try:
+        if ours := staff():
+            party_by_issuer(ours.sso.issuer)
+    except (StaffError, SSOError) as exc:
+        raise UnsafeConfig(str(exc)) from exc
 
 
 def check_runtime_role(dsn: str) -> None:
@@ -66,6 +78,7 @@ def prepare() -> None:
             conn.execute(sql.SQL("ALTER ROLE app_runtime PASSWORD {}").format(sql.Literal(password)))
         os.environ["DATABASE_URL"] = runtime_dsn_from_owner(owner, password)
     check_runtime_role(os.environ["DATABASE_URL"])
+    check_staff()
     if demo_mode():
         from .demo import seed_demo
         from .sample_history import add_sample_history

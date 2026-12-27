@@ -72,8 +72,9 @@ resource "aws_db_instance" "main" {
   enabled_cloudwatch_logs_exports = ["postgresql"]
   engine_lifecycle_support        = "open-source-rds-extended-support-disabled" # never bill for an old version
 
-  # The data is invented and the app makes it again on an empty database, so deleting this is allowed.
-  # With real client data both of these have to change.
-  deletion_protection = false
-  skip_final_snapshot = true
+  # In demo mode the data is invented and the app makes it again, so deleting this is allowed. Otherwise it holds
+  # real documents: it can't be deleted until this is turned off, and a copy is kept even then.
+  deletion_protection       = !local.demo
+  skip_final_snapshot       = local.demo
+  final_snapshot_identifier = local.demo ? null : "${var.name}-final"
 }

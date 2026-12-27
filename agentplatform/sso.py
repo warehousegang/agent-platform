@@ -16,7 +16,10 @@ ADR 0010. The flow is the authorization code flow with PKCE, state and nonce:
 5. The platform's normal user session is issued (``identity.issue_user_token``), so the rest of
    the app is unchanged.
 
-The client secret is read from the environment variable the YAML names. It is never stored.
+The client secret is read from the environment variable the YAML names. It is never stored. Where no secret is
+named, the platform signs a short statement instead, and the IdP checks it with the public key at ``/sso/keys``.
+
+The platform's own staff sign in the same way, as ``platform`` (``staff.py``, ADR 0025).
 """
 
 from __future__ import annotations
@@ -43,8 +46,9 @@ from psycopg.types.json import Jsonb
 
 from .config import SSOConfig, TenantConfig, check_provider_url
 from .db import control_plane_tx
-from .identity import issue_user_token
+from .identity import issue_user_token, sign_in_key
 from .settings import demo_mode, secure_cookies
+from .staff import PLATFORM, StaffError, staff
 
 log = logging.getLogger(__name__)
 router = APIRouter(include_in_schema=False)
@@ -85,6 +89,7 @@ class Provider:
     authorization_endpoint: str
     token_endpoint: str
     jwks_uri: str
+    offers_groups: bool = False  # it has a "groups" scope, as Okta does
 
 
 _lock = threading.Lock()
@@ -131,7 +136,8 @@ def discover(issuer: str) -> Provider:
         raise SSOUnavailable("the identity provider's discovery document names a different issuer")
     try:
         provider = Provider(issuer, *(check_provider_url(str(doc[k]), k) for k in
-                                      ("authorization_endpoint", "token_endpoint", "jwks_uri")))
+                                      ("authorization_endpoint", "token_endpoint", "jwks_uri")),
+                            offers_groups="groups" in (doc.get("scopes_supported") or []))
     except (KeyError, ValueError) as exc:
         raise SSOUnavailable("the identity provider's discovery document is incomplete") from exc
     with _lock:
@@ -147,7 +153,9 @@ def _jwks_client(jwks_uri: str) -> jwt.PyJWKClient:
         return _jwks[jwks_uri]
 
 
-def client_secret(sso: SSOConfig) -> str:
+def client_secret(sso: SSOConfig) -> str | None:
+    if sso.client_secret_env is None:
+        return None
     value = os.environ.get(sso.client_secret_env, "")
     if not value:
         raise SSOUnavailable(f"client secret {sso.client_secret_env} is not set")
@@ -289,6 +297,48 @@ def _declared_user(tenant_id: str, email: str) -> dict | None:
             (tenant_id, email.lower())).fetchone()
 
 
+# ---------------------------------------------------------------------------- clients and staff
+
+
+@dataclass(frozen=True)
+class Party:
+    """Whoever signs in through one provider: a client, or the platform's own staff."""
+
+    id: str
+    sso: SSOConfig
+
+
+def _staff():
+    try:
+        return staff()
+    except StaffError as exc:  # the start refuses this too, see serve.py
+        raise SSOUnavailable("staff sign-in isn't set up correctly") from exc
+
+
+def party_by_id(party_id: str) -> Party | None:
+    if party_id == PLATFORM:
+        ours = _staff()
+        return Party(PLATFORM, ours.sso) if ours else None
+    cfg = tenant_by_id(party_id)
+    return Party(cfg.id, cfg.sso) if cfg and cfg.sso else None
+
+
+def party_by_issuer(issuer: str) -> Party | None:
+    ours, cfg = _staff(), tenant_by_issuer(issuer)
+    if ours is None or ours.sso.issuer != issuer:
+        return Party(cfg.id, cfg.sso) if cfg and cfg.sso else None
+    if cfg is not None:  # refused when a client is added, but staff settings can change after that
+        raise SSOUnavailable("a client uses the same identity provider as platform staff")
+    return Party(PLATFORM, ours.sso)
+
+
+def _listed_user(party_id: str, email: str) -> dict | None:
+    if party_id != PLATFORM:
+        return _declared_user(party_id, email)
+    person = _staff().person(email)
+    return {"id": person.id, "roles": person.roles} if person else None
+
+
 # ---------------------------------------------------------------------------- the sign-in
 
 
@@ -296,13 +346,28 @@ def _pkce_challenge(verifier: str) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
 
 
+def _signed_statement(provider: Provider, sso: SSOConfig) -> str:
+    """Proof that this is the platform (private_key_jwt): for this provider only, once, for a minute."""
+    key, public = sign_in_key()
+    now = int(time.time())
+    return jwt.encode({"iss": sso.client_id, "sub": sso.client_id, "aud": provider.token_endpoint, "iat": now,
+                       "exp": now + 60, "jti": secrets.token_urlsafe(16)},
+                      key, algorithm="ES256", headers={"kid": public["kid"]})
+
+
 def _exchange_code(provider: Provider, sso: SSOConfig, code: str, flow: Flow) -> str:
     q = urllib.parse.quote
-    basic = base64.b64encode(f"{q(sso.client_id, safe='')}:{q(client_secret(sso), safe='')}".encode()).decode()
-    body = urllib.parse.urlencode({"grant_type": "authorization_code", "code": code,
-                                   "redirect_uri": flow.redirect_uri, "code_verifier": flow.code_verifier})
-    tokens = _http_json(provider.token_endpoint, body.encode(),
-                        {"Authorization": f"Basic {basic}", "Content-Type": "application/x-www-form-urlencoded"})
+    form = {"grant_type": "authorization_code", "code": code, "redirect_uri": flow.redirect_uri,
+            "code_verifier": flow.code_verifier}
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    secret = client_secret(sso)
+    if secret is None:
+        form |= {"client_id": sso.client_id, "client_assertion": _signed_statement(provider, sso),
+                 "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"}
+    else:
+        basic = base64.b64encode(f"{q(sso.client_id, safe='')}:{q(secret, safe='')}".encode()).decode()
+        headers["Authorization"] = f"Basic {basic}"
+    tokens = _http_json(provider.token_endpoint, urllib.parse.urlencode(form).encode(), headers)
     id_token = tokens.get("id_token")
     if not isinstance(id_token, str):
         raise SSOError("the identity provider sent no ID token")
@@ -311,14 +376,14 @@ def _exchange_code(provider: Provider, sso: SSOConfig, code: str, flow: Flow) ->
 
 def complete_sign_in(code: str, flow: Flow) -> tuple[str, str, list[str]]:
     """Code -> verified (user_id, tenant_id, roles). Raises SSOError on any doubt."""
-    started_for = tenant_by_id(flow.tenant_id)
-    if started_for is None or started_for.sso is None:
+    started_for = party_by_id(flow.tenant_id)
+    if started_for is None:
         raise SSOError("single sign-on is no longer set up for this client")
     id_token = _exchange_code(discover(started_for.sso.issuer), started_for.sso, code, flow)
 
     # The tenant is whichever tenant owns the issuer, verified with THAT tenant's keys and client id.
-    owner = tenant_by_issuer(unverified_issuer(id_token))
-    if owner is None or owner.sso is None:
+    owner = party_by_issuer(unverified_issuer(id_token))
+    if owner is None:
         raise SSORefused("the ID token is from an identity provider no client uses")
     claims = verify_id_token(id_token, owner.sso, flow.nonce)
     if owner.id != started_for.id:
@@ -329,10 +394,12 @@ def complete_sign_in(code: str, flow: Flow) -> tuple[str, str, list[str]]:
         raise SSORefused("the identity provider didn't share an email address")
     if "email_verified" in claims and claims["email_verified"] is not True:
         raise SSORefused("the identity provider says this email address isn't verified")
-    user = _declared_user(owner.id, email)
+    user = _listed_user(owner.id, email)
     if user is None:
         raise SSORefused("this account isn't set up for this client; ask your administrator")
-    roles = map_roles(owner.sso.role_map, claims.get(owner.sso.groups_claim)) & set(user["roles"])
+    roles = set(user["roles"])
+    if owner.id != PLATFORM or owner.sso.role_map:  # staff may leave groups out: they're all listed by hand
+        roles &= map_roles(owner.sso.role_map, claims.get(owner.sso.groups_claim))
     if not roles:
         raise SSORefused("your identity provider groups don't grant any role here")
     return user["id"], owner.id, sorted(roles)
@@ -348,6 +415,13 @@ def _closed_in_demo() -> None:
         raise HTTPException(404)
 
 
+@router.get("/sso/keys")
+def sso_keys() -> dict:
+    """The platform's public key, for identity providers to check its signature with."""
+    _closed_in_demo()
+    return {"keys": [sign_in_key()[1]]}
+
+
 @router.get("/sso/start")
 def sso_start(tenant: str = ""):
     """The login page's form: company id -> that company's sign-in. Only ever redirects on-site."""
@@ -361,19 +435,20 @@ def sso_start(tenant: str = ""):
 @router.get("/sso/{tenant_id}/login")
 def sso_login(tenant_id: str, request: Request):
     _closed_in_demo()
-    cfg = tenant_by_id(tenant_id) if TENANT_ID.match(tenant_id) else None
-    if cfg is None or cfg.sso is None:  # unknown and not-configured look the same
-        raise HTTPException(404, "single sign-on isn't set up for this client")
     try:
+        cfg = party_by_id(tenant_id) if TENANT_ID.match(tenant_id) else None
+        if cfg is None:  # unknown and not-configured look the same
+            raise HTTPException(404, "single sign-on isn't set up for this client")
         client_secret(cfg.sso)  # fail here, before sending anyone to the IdP
         provider = discover(cfg.sso.issuer)
     except SSOUnavailable as exc:
         log.warning("sso login unavailable for %s: %s", tenant_id, exc)
         raise HTTPException(503, "sign-in through your identity provider isn't available right now") from exc
     state, browser, flow = _start_flow(cfg.id, _callback_url(request))
+    scopes = [*cfg.sso.scopes, *(["groups"] if provider.offers_groups and "groups" not in cfg.sso.scopes else [])]
     params = urllib.parse.urlencode({
         "response_type": "code", "client_id": cfg.sso.client_id, "redirect_uri": flow.redirect_uri,
-        "scope": " ".join(cfg.sso.scopes), "state": state, "nonce": flow.nonce,
+        "scope": " ".join(scopes), "state": state, "nonce": flow.nonce,
         "code_challenge": _pkce_challenge(flow.code_verifier), "code_challenge_method": "S256"})
     sep = "&" if urllib.parse.urlsplit(provider.authorization_endpoint).query else "?"
     resp = RedirectResponse(provider.authorization_endpoint + sep + params, status_code=303)
@@ -383,10 +458,16 @@ def sso_login(tenant_id: str, request: Request):
 
 
 def _audit_sign_in(tenant_id: str, user_id: str, allowed: bool, reason: str, roles=()) -> None:
-    """Every SSO outcome for a known client goes in that client's append-only audit table."""
+    """Every SSO outcome for a known client goes in that client's append-only audit table. Staff have their own."""
     from .db import tenant_tx
 
     try:
+        if tenant_id == PLATFORM:  # staff belong to no client, so they have a log of their own
+            with control_plane_tx() as conn:
+                conn.execute("""INSERT INTO platform.staff_sign_ins (user_id, decision, reason, roles)
+                                VALUES (%s, %s, %s, %s)""", (user_id, "allow" if allowed else "deny",
+                                                                reason[:300], sorted(roles)))
+            return
         with tenant_tx(tenant_id) as conn:
             conn.execute(
                 """INSERT INTO platform.audit_events (user_id, event_type, decision, reason, result)
@@ -417,7 +498,7 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
             _audit_sign_in(flow.tenant_id, "unknown", False, str(exc))
         raise HTTPException(exc.status, str(exc)) from exc
     log.info("sso sign-in: user %s tenant %s roles %s", user_id, tenant_id, roles)
-    _audit_sign_in(tenant_id, user_id, True, "signed in through the client's identity provider", roles)
+    _audit_sign_in(tenant_id, user_id, True, "signed in through their identity provider", roles)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, issue_user_token(user_id, tenant_id, roles, ttl=SESSION_TTL_SECONDS),
                     httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),

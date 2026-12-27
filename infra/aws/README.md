@@ -49,6 +49,28 @@ In demo mode none do. Tokens are billed on the AWS account.
 First, call the model once yourself as an administrator, for example in the Bedrock console's playground. That accepts
 the offer on AWS Marketplace, which the app isn't allowed to do. It can take 15 minutes to work after that.
 
+## From demo to real, with Okta
+
+Setting `staff` in `terraform.tfvars` ends demo mode ([ADR 0025](../../docs/adr/0025-staff-sign-in.md)). No Okta secret is
+needed. `SITE` is what `terraform output -raw url` prints.
+
+1. In Okta: Applications, Create App Integration, **OIDC**, **Web Application**. Sign-in redirect URI:
+   `SITE/sso/callback`. Assign it only to the people who run the platform.
+2. Copy the client ID, and add this to `terraform.tfvars`:
+
+   ```hcl
+   staff = {
+     issuer    = "https://your-org.okta.com" # exactly as Okta writes it, with no slash at the end
+     client_id = "0oa..."
+     people    = [{ id = "alex", email = "alex@example.com", roles = ["fde", "platform_admin"] }]
+   }
+   ```
+3. The demo's invented clients can't be removed from its database, so start with an empty one. **This deletes the demo's
+   data:** `terraform apply -replace=aws_db_instance.main`. Read the plan first.
+4. When the new version is up, go back to the app in Okta: General, Client Credentials, **Public key / Private key**, **Use a
+   URL to fetch keys dynamically**, and give it `SITE/sso/keys`.
+5. Open `SITE/login` and choose the staff sign-in.
+
 ## The state file
 
 The state stays on your machine in `terraform.tfstate`, which git ignores. It holds no passwords, but keep it:

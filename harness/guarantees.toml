@@ -334,3 +334,27 @@ file = "agentplatform/sandbox.py"
 find = """env = {"PATH": "/usr/bin:/bin","""
 replace = """env = {**{k: v for k, v in os.environ.items() if k.startswith("AWS")}, "PATH": "/usr/bin:/bin","""
 test = "tests/test_bedrock.py::test_tool_workers_get_no_aws_access"
+
+[[break]]
+guarantee = "client sign-in"
+name = "someone who isn't listed can sign in as staff"
+file = "agentplatform/sso.py"
+find = """    return {"id": person.id, "roles": person.roles} if person else None"""
+replace = """    return {"id": person.id if person else "x", "roles": person.roles if person else ["fde"]}"""
+test = "tests/test_staff_sign_in.py::test_unlisted_staff_are_refused"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a client may use the identity provider that staff use"
+file = "agentplatform/config.py"
+find = """if cfg.sso and _issuer_key(cfg.sso.issuer) == _issuer_key(ours.sso.issuer):"""
+replace = "if False:"
+test = "tests/test_staff_sign_in.py::test_a_client_cannot_use_the_staff_provider"
+
+[[break]]
+guarantee = "append-only audit"
+name = "the staff sign-in log can be changed"
+file = "db/schema.sql"
+find = "CREATE TRIGGER staff_log_no_update BEFORE UPDATE OR DELETE OR TRUNCATE"
+replace = "CREATE TRIGGER staff_log_no_update BEFORE TRUNCATE"
+test = "tests/test_staff_sign_in.py::test_staff_sign_ins_are_recorded_append_only"

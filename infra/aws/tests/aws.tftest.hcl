@@ -240,6 +240,53 @@ run "bedrock_takes_no_wildcards" {
   expect_failures = [var.bedrock_models]
 }
 
+run "real" {
+  variables {
+    workers = 1
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  assert {
+    condition = alltrue([for t in [aws_ecs_task_definition.app, aws_ecs_task_definition.worker[0]] : contains(
+      jsondecode(t.container_definitions)[0].environment, { name = "DEMO_MODE", value = "0" }
+    )])
+    error_message = "With staff who can sign in, the app and the workers must both leave demo mode."
+  }
+
+  assert {
+    condition = jsondecode(one([
+      for e in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment : e.value if e.name == "PLATFORM_STAFF"
+      ])) == {
+      sso    = { issuer = "https://example.okta.com", client_id = "0oa123" }
+      people = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+    error_message = "The app must get exactly the staff that were named."
+  }
+
+  assert {
+    condition = (
+      aws_db_instance.main.deletion_protection
+      && !aws_db_instance.main.skip_final_snapshot
+      && aws_db_instance.main.final_snapshot_identifier != null
+    )
+    error_message = "A database with real documents must not be deleted by accident."
+  }
+}
+
+run "no_staff_no_way_out_of_demo_mode" {
+  command = plan
+
+  variables {
+    staff = { issuer = "https://example.okta.com", client_id = "0oa123", people = [] }
+  }
+
+  expect_failures = [var.staff]
+}
+
 run "nothing_runs_without_an_image" {
   variables {
     image_tag = ""

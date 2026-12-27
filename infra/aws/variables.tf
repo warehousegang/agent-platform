@@ -19,6 +19,24 @@ variable "image_tag" {
   default     = ""
 }
 
+variable "staff" {
+  description = "Who runs the platform, and the identity provider they sign in through. Setting it ends demo mode."
+  type = object({
+    issuer    = string
+    client_id = string
+    people    = list(object({ id = string, email = string, roles = list(string) }))
+  })
+  default = null
+
+  validation {
+    condition = var.staff == null ? true : (
+      startswith(var.staff.issuer, "https://") && length(var.staff.people) > 0
+      && alltrue([for p in var.staff.people : length(p.roles) > 0 && length(setsubtract(p.roles, ["fde", "platform_admin"])) == 0])
+    )
+    error_message = "Give an https issuer and at least one person, each with the role fde, platform_admin or both."
+  }
+}
+
 variable "workers" {
   description = "Copies of the worker that runs agents from the queue. 0 means no queue: the app runs them itself."
   type        = number

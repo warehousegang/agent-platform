@@ -64,6 +64,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Staff see where every document they may read stands, and one they may not read looks like it doesn't exist | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
 | A document waiting in the queue is run once, as its sender and with no more than their roles, even if its note comes twice or its worker dies | `tests/test_queue_worker.py`, [ADR 0023](docs/adr/0023-queue-and-workers.md) |
 | Claude through Bedrock passes the same checks, uses the AWS role and not a key, and is budgeted at Bedrock's price | `tests/test_bedrock.py`, [ADR 0024](docs/adr/0024-claude-through-bedrock.md) |
+| Platform staff sign in through their own provider: only listed people, never through a client's provider, and every attempt is recorded | `tests/test_staff_sign_in.py`, [ADR 0025](docs/adr/0025-staff-sign-in.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -225,6 +226,10 @@ be declared in the YAML, and IdP groups can narrow roles but never add to them. 
 in-process fake IdP (`tests/test_sso.py`); off in `DEMO_MODE`. See
 [ADR 0010](docs/adr/0010-per-client-oidc.md).
 
+Platform staff sign in the same way at `/sso/platform/login`, through the provider and for the people named in
+`PLATFORM_STAFF`. Without a client secret the platform signs its requests, and the provider checks them with the public
+key at `/sso/keys` ([ADR 0025](docs/adr/0025-staff-sign-in.md)).
+
 ## Public demo (Railway)
 
 `DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
@@ -330,6 +335,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Claude on the real Bedrock.** Built and tested against a stand-in; no call to AWS yet
   ([ADR 0024](docs/adr/0024-claude-through-bedrock.md)).
+* **Sign-in with a real Okta.** Built to Okta's documentation and tested against a stand-in
+  ([ADR 0025](docs/adr/0025-staff-sign-in.md)).
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

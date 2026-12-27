@@ -1,41 +1,25 @@
-{% extends "base.html" %}
+{% extends "_split.html" %}
 {% block title %}Switchyard: AI agents across your companies{% endblock %}
-{% block page %}
+{% block foot %}A portfolio project by <a href="https://thomashoward.dev" target="_blank" rel="noopener">Thomas Howard</a>.
+  The three companies are fictional. <a href="https://github.com/warehousegang/agent-platform">Source and design notes</a>{% endblock %}
+{% block entry %}
 <style>
-  .split { display:flex; flex-wrap:wrap; min-height:100vh; }
-  .cover { flex:1 1 400px; background:var(--deep); color:#fff; padding:56px; display:flex; flex-direction:column; justify-content:space-between; gap:64px; }
-  .cover h1 { font-size:42px; line-height:1.12; letter-spacing:-.02em; margin-bottom:20px; }
-  .cover p { margin:0; color:#cfe3dd; max-width:460px; } .cover a { color:#fff; } .cover > div { max-width:460px; }
-  .seats { flex:1.35 1 460px; padding:56px; display:flex; flex-direction:column; justify-content:center; }
-  .seats > div { max-width:720px; width:100%; }
   .seat { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; padding:18px 0; border-bottom:1px solid var(--line); }
   .seat div { flex:1 1 200px; } .seat strong { display:block; font-weight:600; font-size:16px; } .seat span { font-size:14px; color:var(--muted); }
   .seat button { min-width:156px; justify-content:center; }
-  @media (max-width:640px) { .cover, .seats { padding:32px 20px; } .cover h1 { font-size:32px; } }
 </style>
-<div class="split">
-  <div class="cover">
-    <div style="font-size:20px; font-weight:700; letter-spacing:-.01em">Switchyard</div>
-    <div><h1>AI agents across your companies, with the controls built in.</h1>
-      <p style="font-size:17px">See what the agents did, what it was worth, and who checked it.</p></div>
-    <p style="font-size:14px">A portfolio project by <a href="https://thomashoward.dev" target="_blank" rel="noopener">Thomas Howard</a>.
-      The three companies are fictional. <a href="https://github.com/warehousegang/agent-platform">Source and design notes</a></p>
-  </div>
-  <main class="seats"><div>
-    <h2 style="font-size:24px; margin-bottom:6px">Choose a seat</h2>
-    <p class="sub" style="margin:0 0 20px">Each seat sees only what that person is allowed to see.</p>
-    <div style="border-top:1px solid var(--ink)">
-      {% for p in personas %}
-      <form method="post" action="/demo/login" class="seat">
-        <input type="hidden" name="persona" value="{{ p.key }}">
-        <div><strong>{{ p.company }}</strong><span>{{ p.title }}</span></div>
-        <div><span>{{ p.blurb }}</span></div>
-        <button type="submit"{% if not loop.first %} class="btn-ghost"{% endif %}>Enter as {{ p.name }}</button>
-      </form>
-      {% endfor %}
-    </div>
-    <p class="note" style="margin-top:20px">Agent runs here use a scripted stand-in for the AI model, so nothing costs money, and each visitor
-      gets a limited number.</p>
-  </div></main>
+<h2 style="font-size:24px; margin-bottom:6px">Choose a seat</h2>
+<p class="sub" style="margin:0 0 20px">Each seat sees only what that person is allowed to see.</p>
+<div style="border-top:1px solid var(--ink)">
+  {% for p in personas %}
+  <form method="post" action="/demo/login" class="seat">
+    <input type="hidden" name="persona" value="{{ p.key }}">
+    <div><strong>{{ p.company }}</strong><span>{{ p.title }}</span></div>
+    <div><span>{{ p.blurb }}</span></div>
+    <button type="submit"{% if not loop.first %} class="btn-ghost"{% endif %}>Enter as {{ p.name }}</button>
+  </form>
+  {% endfor %}
 </div>
+<p class="note" style="margin-top:20px">Agent runs here use a scripted stand-in for the AI model, so nothing costs money, and each visitor
+  gets a limited number.</p>
 {% endblock %}

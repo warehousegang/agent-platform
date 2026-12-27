@@ -1,0 +1,22 @@
+{# The front door: a green cover beside the way in. The demo's seats and the sign-in page both use it. #}
+{% extends "base.html" %}
+{% block page %}
+<style>
+  .split { display:flex; flex-wrap:wrap; min-height:100vh; }
+  .cover { flex:1 1 400px; background:var(--deep); color:#fff; padding:56px; display:flex; flex-direction:column; justify-content:space-between; gap:64px; }
+  .cover h1 { font-size:42px; line-height:1.12; letter-spacing:-.02em; margin-bottom:20px; }
+  .cover p { margin:0; color:#cfe3dd; max-width:460px; } .cover a { color:#fff; } .cover > div { max-width:460px; }
+  .entry { flex:1.35 1 460px; padding:56px; display:flex; flex-direction:column; justify-content:center; }
+  .entry > div { max-width:720px; width:100%; }
+  @media (max-width:640px) { .cover { gap:28px; } .cover, .entry { padding:28px 20px; } .cover h1 { font-size:32px; } }
+</style>
+<div class="split">
+  <div class="cover">
+    <div style="font-size:20px; font-weight:700; letter-spacing:-.01em">Switchyard</div>
+    <div><h1>AI agents across your companies, with the controls built in.</h1>
+      <p style="font-size:17px">See what the agents did, what it was worth, and who checked it.</p></div>
+    <p style="font-size:14px">{% block foot %}Each company sees only its own data.{% endblock %}</p>
+  </div>
+  <main class="entry"><div>{% block entry %}{% endblock %}</div></main>
+</div>
+{% endblock %}

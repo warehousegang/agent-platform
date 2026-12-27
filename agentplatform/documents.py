@@ -32,6 +32,12 @@ GROUPS = [("open", "Waiting or in progress"), ("review", "Need a person"), ("don
           ("problem", "Didn't finish")]
 RUNNABLE = {"waiting", "failed", "interrupted"}  # the agent may be started on these from the page
 
+
+def may_start(doc: dict) -> bool:
+    """Whether a person may start the agent on it. Not while it waits its turn, unless that's taking too long."""
+    return doc["state"] in RUNNABLE and not doc["in_line"]
+
+
 # Every document this person may read, with its newest run. An attempt under way counts before an older run.
 TRACKED = """
 WITH reads AS (
@@ -44,13 +50,14 @@ WITH reads AS (
     JOIN platform.runs r ON r.id = reads.run_id
    ORDER BY reads.document_id, r.started_at DESC, r.id
 ), arrived AS (
-  SELECT DISTINCT ON (document_id) document_id, run_id, claimed_at, message_id FROM platform.ingests
+  SELECT DISTINCT ON (document_id) document_id, run_id, claimed_at, message_id, queued FROM platform.ingests
    ORDER BY document_id, id
 ), tracked AS (
   SELECT d.id::text, d.title, d.body, d.acl_roles, d.created_at,
          CASE WHEN a.message_id IS NULL OR starts_with(a.message_id, 'document:') THEN 'Added directly'
               WHEN starts_with(a.message_id, 'upload:') THEN 'Uploaded' ELSE 'Email or webhook' END AS source,
-         CASE WHEN a.document_id IS NOT NULL AND a.run_id IS NULL THEN
+         CASE WHEN a.queued THEN 'waiting'
+              WHEN a.document_id IS NOT NULL AND a.run_id IS NULL THEN
                    CASE WHEN a.claimed_at > now() - make_interval(mins => %(minutes)s) THEN 'working'
                         ELSE 'interrupted' END
               WHEN n.id IS NULL THEN 'waiting'
@@ -58,6 +65,7 @@ WITH reads AS (
                    CASE WHEN n.started_at > now() - make_interval(mins => %(minutes)s) THEN 'working'
                         ELSE 'interrupted' END
               ELSE coalesce(v.decision, n.status) END AS state,
+         coalesce(a.queued AND a.claimed_at > now() - make_interval(mins => %(minutes)s), false) AS in_line,
          n.id::text AS run_id, n.roles, n.stop_reason, n.user_id,
          (SELECT string_agg(e.input->>'name', ', ' ORDER BY e.id) FROM platform.audit_events e
            WHERE e.run_id = n.id AND e.decision = 'allow' AND e.input->>'source_document_id' = d.id::text

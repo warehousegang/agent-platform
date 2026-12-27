@@ -20,6 +20,12 @@ mock_provider "aws" {
   mock_resource "aws_ecs_task_definition" {
     defaults = { arn = "arn:aws:ecs:us-east-1:123456789012:task-definition/mock:1" }
   }
+  mock_resource "aws_sqs_queue" {
+    defaults = {
+      arn = "arn:aws:sqs:us-east-1:123456789012:mock"
+      url = "https://sqs.us-east-1.amazonaws.com/123456789012/mock"
+    }
+  }
   mock_resource "aws_sns_topic" {
     defaults = { arn = "arn:aws:sns:us-east-1:123456789012:mock" }
   }
@@ -107,6 +113,70 @@ run "app" {
   assert {
     condition     = aws_ecs_task_definition.app.task_role_arn == null
     error_message = "The app itself needs no AWS permissions."
+  }
+}
+
+run "no_queue_unless_asked_for" {
+  assert {
+    condition = (
+      length(aws_sqs_queue.runs) + length(aws_sqs_queue.dead) + length(aws_ecs_service.worker) + length(aws_iam_role.task) == 0
+      && !strcontains(aws_ecs_task_definition.app.container_definitions, "RUN_QUEUE_URL")
+    )
+    error_message = "Without workers there must be no queue, or documents would wait forever."
+  }
+}
+
+run "queue" {
+  variables {
+    workers = 2
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.worker[0].desired_count == 2
+      && jsondecode(aws_ecs_task_definition.worker[0].container_definitions)[0].command == ["python", "-m", "agentplatform.queue_worker"]
+      && alltrue([for t in [aws_ecs_task_definition.app, aws_ecs_task_definition.worker[0]] : contains(
+        jsondecode(t.container_definitions)[0].environment, { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url }
+      )])
+    )
+    error_message = "The app and the workers must use the same queue."
+  }
+
+  assert {
+    condition = (
+      toset([for s in jsondecode(aws_ecs_task_definition.worker[0].container_definitions)[0].secrets : s.name])
+      == toset(["APP_RUNTIME_PASSWORD", "PLATFORM_SIGNING_SECRET"])
+      && !strcontains(aws_ecs_task_definition.worker[0].container_definitions, "OWNER_DATABASE_URL")
+      && strcontains(aws_ecs_task_definition.worker[0].container_definitions, "postgresql://app_runtime@")
+      && strcontains(aws_ecs_task_definition.worker[0].container_definitions, "sslmode=verify-full")
+    )
+    error_message = "A worker must not get the database owner's login."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.task["app"].policy).Statement == [
+        { Action = ["sqs:SendMessage"], Effect = "Allow", Resource = aws_sqs_queue.runs[0].arn }
+      ]
+      && jsondecode(aws_iam_role_policy.task["worker"].policy).Statement == [{
+        Action   = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"], Effect = "Allow"
+        Resource = aws_sqs_queue.runs[0].arn
+      }]
+    )
+    error_message = "The app may only add notes, and a worker may only take them."
+  }
+
+  assert {
+    condition = (
+      jsondecode(aws_sqs_queue.runs[0].redrive_policy).deadLetterTargetArn == aws_sqs_queue.dead[0].arn
+      && length(setintersection(keys(aws_cloudwatch_metric_alarm.app), ["queue-slow", "queue-dead-letters"])) == 2
+    )
+    error_message = "Notes nobody can deal with must be kept and raise an alarm."
+  }
+
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.database_from_worker[0].referenced_security_group_id == aws_security_group.worker[0].id
+    error_message = "The workers must be able to reach the database."
   }
 }
 

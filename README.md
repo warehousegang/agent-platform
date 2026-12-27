@@ -62,6 +62,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | An email or webhook becomes one document and one run, once, and that run can see no other document | `tests/test_ingest.py`, [ADR 0016](docs/adr/0016-ingest.md) |
 | A client added from the site passes the eval gate first, and never replaces an existing one | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
 | Staff see where every document they may read stands, and one they may not read looks like it doesn't exist | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
+| A document waiting in the queue is run once, as its sender and with no more than their roles, even if its note comes twice or its worker dies | `tests/test_queue_worker.py`, [ADR 0023](docs/adr/0023-queue-and-workers.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -195,6 +196,10 @@ A raw email works too, with `Content-Type: message/rfc822`. Send the same messag
 answer is the first one, marked `"duplicate": true`. The public demo keeps this route closed, and it
 hasn't been connected to a real email provider.
 
+The agent runs inside the request unless `RUN_QUEUE_URL` names an SQS queue. Then the answer is a 202 with
+`"status": "queued"`, and `python -m agentplatform.queue_worker` runs the agent
+([ADR 0023](docs/adr/0023-queue-and-workers.md)).
+
 ## Context graph
 
 Each client also gets a small graph of entities (company, contact, document) and how they
@@ -316,7 +321,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 ## Not built yet
 
-* **A queue.** A run happens inside the request that brought the message or the upload ([ADR 0016](docs/adr/0016-ingest.md)).
+* **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
+  ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

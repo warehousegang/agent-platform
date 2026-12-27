@@ -24,7 +24,7 @@ from . import wording
 from .corrections import correct
 from .corrections import form as correction_form
 from .db import control_plane_tx, tenant_tx
-from .documents import GROUPS, RUNNABLE, STATES, find_document, list_documents, runs_of
+from .documents import GROUPS, STATES, find_document, list_documents, may_start, runs_of
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
 from .replay import ReplayError, replay_run
@@ -390,7 +390,7 @@ def document_page(document_id: str, request: Request, ap_session: str | None = C
         waiting = count_waiting(conn)
     if doc is None:  # one you may not read, another client's and a missing one all look the same
         raise HTTPException(404, "document not found")
-    may_run = doc["state"] in RUNNABLE and bool(viewer & set(roles.get("ingest_documents") or []))
+    may_run = may_start(doc) and bool(viewer & set(roles.get("ingest_documents") or []))
     return templates.TemplateResponse(request, "document.html", {
         "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", "waiting": waiting, "d": doc, "runs": runs,
         "states": STATES, "may_run": may_run and not demo_mode()})

@@ -1,6 +1,8 @@
 locals {
   running    = var.image_tag != ""
   public_url = "https://${aws_cloudfront_distribution.main.domain_name}"
+
+  database_address = "${aws_db_instance.main.address}:5432/${aws_db_instance.main.db_name}?sslmode=verify-full&sslrootcert=/app/db/rds-global-bundle.pem"
 }
 
 resource "aws_ecr_repository" "app" {
@@ -31,7 +33,8 @@ resource "aws_cloudwatch_log_group" "app" {
 }
 
 # ------------------------------------------------------------ permissions
-# This role is ECS's own, for starting the container. The app itself gets no AWS permissions at all.
+# This role is ECS's own, for starting the container. The app itself gets no AWS permissions, except to add notes to the
+# queue when there is one (queue.tf).
 
 resource "aws_iam_role" "start" {
   name = "${var.name}-start"
@@ -89,6 +92,7 @@ resource "aws_ecs_task_definition" "app" {
   cpu                      = 512 # on 256 a demo run takes about 8 seconds, on 512 about 4
   memory                   = 1024
   execution_role_arn       = aws_iam_role.start.arn
+  task_role_arn            = one([for k, r in aws_iam_role.task : r.arn if k == "app"]) # none without a queue
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -97,21 +101,24 @@ resource "aws_ecs_task_definition" "app" {
 
   container_definitions = jsonencode([{
     name            = "app"
-    image           = "${aws_ecr_repository.app.repository_url}:${local.running ? var.image_tag : "none"}"
+    image           = local.image
     essential       = true
     portMappings    = [{ containerPort = 8000, protocol = "tcp" }]
     linuxParameters = { initProcessEnabled = true } # cleans up after the single-use tool workers
 
-    environment = [
+    environment = concat([
       { name = "PORT", value = "8000" },
       # Offline model only, capped runs, write API closed. Not a variable, so it can't be switched off by accident.
       { name = "DEMO_MODE", value = "1" },
       # No password here: Postgres clients read PGPASSWORD. The app derives the runtime login from this address.
-      { name = "OWNER_DATABASE_URL", value = "postgresql://${aws_db_instance.main.username}@${aws_db_instance.main.address}:5432/${aws_db_instance.main.db_name}?sslmode=verify-full&sslrootcert=/app/db/rds-global-bundle.pem" },
+      { name = "OWNER_DATABASE_URL", value = "postgresql://${aws_db_instance.main.username}@${local.database_address}" },
       { name = "PLATFORM_PUBLIC_URL", value = local.public_url },
       { name = "VISITOR_ADDRESS_HEADER", value = "CloudFront-Viewer-Address" },
       { name = "SECRETS_VERSION", value = tostring(var.secrets_version) }, # restarts the app when secrets change
-    ]
+      ], var.workers > 0 ? [
+      { name = "AWS_DEFAULT_REGION", value = var.region },
+      { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
+    ] : [])
 
     secrets = [
       { name = "PGPASSWORD", valueFrom = aws_secretsmanager_secret.app["owner-db-password"].arn },
@@ -119,14 +126,7 @@ resource "aws_ecs_task_definition" "app" {
       { name = "PLATFORM_SIGNING_SECRET", valueFrom = aws_secretsmanager_secret.app["signing-secret"].arn },
     ]
 
-    logConfiguration = {
-      logDriver = "awslogs"
-      options = {
-        awslogs-group         = aws_cloudwatch_log_group.app.name
-        awslogs-region        = var.region
-        awslogs-stream-prefix = "app"
-      }
-    }
+    logConfiguration = local.log_configuration
   }])
 }
 
@@ -160,6 +160,7 @@ resource "aws_ecs_service" "app" {
   depends_on = [
     aws_lb_listener.http,
     aws_iam_role_policy.start,
+    aws_iam_role_policy.task,
     aws_route.out,
     aws_secretsmanager_secret_version.app,
     aws_vpc_security_group_egress_rule.app_to_https,

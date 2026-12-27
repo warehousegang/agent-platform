@@ -256,7 +256,9 @@ history, which takes a few seconds. A public copy ran on Railway until 2026-12-2
 `infra/aws` is Terraform for the same demo on ECS Fargate, RDS and Secrets Manager, behind CloudFront. It was first
 created and started on real AWS on 2026-12-26. Its tests in CI run against a stand-in for AWS. What was and wasn't
 checked is in
-[ADR 0020](docs/adr/0020-aws-first-slice.md) and [the steps](infra/aws/README.md).
+[ADR 0020](docs/adr/0020-aws-first-slice.md) and [the steps](infra/aws/README.md). A second copy of the app, a standby
+database, a private network and a web firewall are settings, off by default
+([ADR 0031](docs/adr/0031-second-copies-gateway-and-firewall.md)).
 
 ## A real CRM connector, and promotion to stable
 

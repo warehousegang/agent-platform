@@ -68,7 +68,7 @@ resource "aws_db_instance" "main" {
   parameter_group_name   = aws_db_parameter_group.main.name
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
-  multi_az               = false
+  multi_az               = var.standby_database # a copy in the other zone that takes over by itself
 
   backup_retention_period         = 7
   auto_minor_version_upgrade      = true

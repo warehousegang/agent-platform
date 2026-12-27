@@ -1,6 +1,6 @@
-# Two subnets with a way out, for the app, and two without, for the load balancer and the database.
-# There's no NAT gateway: the app has a public address for outgoing calls, and its security group lets
-# nothing in except the load balancer.
+# Two public subnets, and two with no way out, for the load balancer and the database. The app runs in the public ones,
+# with an address for outgoing calls and a security group that lets nothing in except the load balancer. With
+# var.nat_gateway it moves to two private subnets, has no public address, and goes out through the gateway (ADR 0031).
 
 data "aws_availability_zones" "available" {
   state            = "available"
@@ -14,6 +14,10 @@ data "aws_availability_zones" "available" {
 
 locals {
   zones = slice(data.aws_availability_zones.available.names, 0, 2)
+  nat   = var.nat_gateway ? 1 : 0
+
+  # Where the app and the workers run.
+  app_subnets = var.nat_gateway ? aws_subnet.app[*].id : aws_subnet.public[*].id
 }
 
 resource "aws_vpc" "main" {
@@ -70,6 +74,67 @@ resource "aws_route_table_association" "private" {
   count          = 2
   subnet_id      = aws_subnet.private[count.index].id
   route_table_id = aws_route_table.private.id
+}
+
+# ------------------------------------------------------------ the app's private subnets, and the one way out of them
+# The subnets are free, so they're always here, and turning the gateway off can't get stuck on deleting them.
+
+resource "aws_subnet" "app" {
+  count             = 2
+  vpc_id            = aws_vpc.main.id
+  availability_zone = local.zones[count.index]
+  cidr_block        = cidrsubnet(aws_vpc.main.cidr_block, 8, 20 + count.index)
+  tags              = { Name = "${var.name}-app-${count.index}" }
+}
+
+resource "aws_route_table" "app" {
+  vpc_id = aws_vpc.main.id
+  tags   = { Name = "${var.name}-app" }
+}
+
+resource "aws_route_table_association" "app" {
+  count          = 2
+  subnet_id      = aws_subnet.app[count.index].id
+  route_table_id = aws_route_table.app.id
+}
+
+resource "aws_eip" "nat" {
+  count  = local.nat
+  domain = "vpc"
+  tags   = { Name = "${var.name}-nat" }
+}
+
+resource "aws_nat_gateway" "main" { # one, so outgoing calls from both zones depend on the first zone
+  count         = local.nat
+  allocation_id = aws_eip.nat[0].id
+  subnet_id     = aws_subnet.public[0].id
+  tags          = { Name = var.name }
+
+  depends_on = [aws_route.out]
+}
+
+resource "aws_route" "app_out" {
+  count                  = local.nat
+  route_table_id         = aws_route_table.app.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.main[0].id
+
+  lifecycle {
+    create_before_destroy = true # when it's turned off, the app is moved first
+  }
+}
+
+resource "aws_vpc_endpoint" "s3" { # free, and image downloads then don't pay the gateway's price per GB
+  count             = local.nat
+  vpc_id            = aws_vpc.main.id
+  service_name      = "com.amazonaws.${var.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.app.id]
+  tags              = { Name = "${var.name}-s3" }
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "aws_default_security_group" "closed" { # whatever forgets to name a group gets no traffic

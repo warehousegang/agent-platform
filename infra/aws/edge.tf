@@ -66,6 +66,7 @@ resource "aws_cloudfront_distribution" "main" {
   is_ipv6_enabled = true
   price_class     = "PriceClass_100"
   aliases         = var.site_domain_live ? [var.site_domain] : []
+  web_acl_id      = one(aws_wafv2_web_acl.site[*].arn)
 
   origin {
     origin_id   = "app"

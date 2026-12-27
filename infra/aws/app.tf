@@ -148,7 +148,7 @@ resource "aws_ecs_service" "app" {
   cluster         = aws_ecs_cluster.main.id
   task_definition = aws_ecs_task_definition.app.arn
   launch_type     = "FARGATE"
-  desired_count   = local.running ? 1 : 0
+  desired_count   = local.running ? var.app_copies : 0 # Fargate spreads them over the two zones
 
   # The first start fills an empty database and runs the evals before it answers, which can take a few minutes.
   health_check_grace_period_seconds = 900
@@ -159,9 +159,9 @@ resource "aws_ecs_service" "app" {
   }
 
   network_configuration {
-    subnets          = aws_subnet.public[*].id
+    subnets          = local.app_subnets
     security_groups  = [aws_security_group.app.id]
-    assign_public_ip = true # the way out, in place of a NAT gateway
+    assign_public_ip = !var.nat_gateway # the way out, when there's no NAT gateway
   }
 
   load_balancer {
@@ -176,6 +176,9 @@ resource "aws_ecs_service" "app" {
     aws_iam_role_policy.task,
     aws_iam_role_policy.bedrock,
     aws_route.out,
+    aws_route.app_out,
+    aws_route_table_association.app,
+    aws_vpc_endpoint.s3,
     aws_secretsmanager_secret_version.app,
     aws_vpc_security_group_egress_rule.app_to_https,
     aws_vpc_security_group_egress_rule.app_to_database,

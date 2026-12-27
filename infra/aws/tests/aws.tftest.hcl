@@ -537,3 +537,134 @@ run "own_address_needs_a_name" {
 
   expect_failures = [var.site_domain_live]
 }
+
+run "nothing_extra_unless_asked_for" {
+  assert {
+    condition = (
+      length(aws_nat_gateway.main) + length(aws_eip.nat) + length(aws_vpc_endpoint.s3) + length(aws_wafv2_web_acl.site) == 0
+      && aws_cloudfront_distribution.main.web_acl_id == null
+      && one(aws_ecs_service.app.network_configuration).assign_public_ip
+      && one(aws_ecs_service.app.network_configuration).subnets == toset(aws_subnet.public[*].id)
+    )
+    error_message = "The firewall and the gateway cost money, so they must be asked for."
+  }
+}
+
+run "nat_gateway" {
+  variables {
+    nat_gateway = true
+    workers     = 1
+  }
+
+  assert {
+    condition = alltrue([for s in [aws_ecs_service.app, aws_ecs_service.worker[0]] :
+      !one(s.network_configuration).assign_public_ip
+      && one(s.network_configuration).subnets == toset(aws_subnet.app[*].id)
+    ])
+    error_message = "Neither the app nor a worker may have a public address."
+  }
+
+  assert {
+    condition = (
+      aws_nat_gateway.main[0].subnet_id == aws_subnet.public[0].id
+      && aws_route.app_out[0].nat_gateway_id == aws_nat_gateway.main[0].id
+      && aws_route.app_out[0].route_table_id == aws_route_table.app.id
+      && toset(aws_route_table_association.app[*].subnet_id) == toset(aws_subnet.app[*].id)
+      && alltrue([for a in aws_route_table_association.app : a.route_table_id == aws_route_table.app.id])
+      && aws_vpc_endpoint.s3[0].route_table_ids == toset([aws_route_table.app.id])
+    )
+    error_message = "The app's only way out must be the gateway."
+  }
+
+  assert {
+    condition = (
+      length(setintersection(aws_db_subnet_group.main.subnet_ids, aws_subnet.app[*].id)) == 0
+      && length(setintersection(aws_lb.main.subnets, aws_subnet.app[*].id)) == 0
+      && alltrue([for a in aws_route_table_association.private : a.route_table_id == aws_route_table.private.id])
+      && aws_route_table.private.id != aws_route_table.app.id
+    )
+    error_message = "The database and the load balancer must stay where there's no way out at all."
+  }
+}
+
+run "second_copies" {
+  variables {
+    app_copies       = 2
+    standby_database = true
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.app.desired_count == 2 && aws_db_instance.main.multi_az
+      && length(distinct(aws_subnet.public[*].availability_zone)) == 2
+      && length(distinct(aws_subnet.app[*].availability_zone)) == 2
+    )
+    error_message = "There must be two copies of the app and of the database, in two zones."
+  }
+}
+
+run "one_copy_of_the_demo" {
+  command = plan
+  variables {
+    app_copies = 2
+  }
+  expect_failures = [var.app_copies]
+}
+
+run "firewall" {
+  variables {
+    firewall = true
+  }
+
+  assert {
+    condition = (
+      aws_wafv2_web_acl.site[0].scope == "CLOUDFRONT" && aws_wafv2_web_acl.site[0].region == "us-east-1"
+      && aws_cloudfront_distribution.main.web_acl_id == aws_wafv2_web_acl.site[0].arn
+    )
+    error_message = "The firewall must be on the site."
+  }
+
+  assert {
+    condition = { for r in aws_wafv2_web_acl.site[0].rule : r.name => r.priority } == {
+      too-many-requests                     = 0
+      AWSManagedRulesAmazonIpReputationList = 1
+      AWSManagedRulesCommonRuleSet          = 2
+      AWSManagedRulesKnownBadInputsRuleSet  = 3
+    }
+    error_message = "The limit on requests comes first, then AWS's rules."
+  }
+
+  assert {
+    condition = alltrue([for r in aws_wafv2_web_acl.site[0].rule :
+      length(one(r.action).block) == 1
+      && one(one(r.statement).rate_based_statement).aggregate_key_type == "IP"
+      && length(one(one(r.statement).rate_based_statement).scope_down_statement) == 0
+    if r.name == "too-many-requests"])
+    error_message = "Too many requests from one address must be blocked, on every page."
+  }
+
+  assert {
+    condition = alltrue([for r in aws_wafv2_web_acl.site[0].rule :
+      length(one(r.override_action).none) == 1 && length(one(r.override_action).count) == 0
+      && toset(one(one(r.statement).managed_rule_group_statement).rule_action_override[*].name) == toset(
+        r.name != "AWSManagedRulesCommonRuleSet" ? [] : [
+          "SizeRestrictions_BODY", "CrossSiteScripting_BODY", "GenericLFI_BODY", "GenericRFI_BODY", "EC2MetaDataSSRF_BODY",
+          "NoUserAgent_HEADER",
+      ])
+    if r.name != "too-many-requests"])
+    error_message = "AWS's rules must block, except those that would refuse a client's document."
+  }
+
+  assert {
+    condition = alltrue([for r in aws_wafv2_web_acl.site[0].rule : [
+      for m in one(one(one(one(r.statement).managed_rule_group_statement).scope_down_statement).not_statement).statement[*].byte_match_statement[0] :
+      [m.search_string, m.positional_constraint]
+    ] == [["/v1/mail", "EXACTLY"]] if r.name != "too-many-requests"])
+    error_message = "Only the signed email address of the site may skip AWS's rules."
+  }
+}

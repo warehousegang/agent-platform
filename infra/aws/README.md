@@ -40,6 +40,25 @@ A new version is steps 4 and 5 again. If it can't start, ECS goes back to the la
 month more. Client tests started from the site run on it, one at a time
 ([ADR 0030](../../docs/adr/0030-client-tests-take-turns.md)).
 
+## Second copies, a private network and a firewall
+
+Four settings in `terraform.tfvars`, all off unless you set them ([ADR 0031](../../docs/adr/0031-second-copies-gateway-and-firewall.md)).
+Prices are estimates per month from list prices.
+
+```hcl
+firewall         = true # about $9, and $7 from February 2027
+nat_gateway      = true # about $37, less $4 for each public address it replaces
+app_copies       = 2    # about $29 with app_cpu = 1024, or $14 with 512. Needs `staff`
+standby_database = true # about $14
+```
+
+`app_copies` needs an `image_tag` built after this was added: in older images, copies that start together fail. Raise
+`monthly_budget_usd` too, or the budget warns every month. To save money later, take a line out and apply again. No data
+is lost. AWS needs 10 minutes or more to add or remove the standby, and the site stays up meanwhile.
+
+If the firewall refuses something it shouldn't, the visitor sees a 403 from CloudFront. The WAF page in the console, under
+Global (CloudFront), shows which rule it was for three hours.
+
 ## Queue and workers
 
 `workers = 1` in `terraform.tfvars` adds a queue and one worker that runs the agents

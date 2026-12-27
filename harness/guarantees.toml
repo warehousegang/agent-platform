@@ -491,3 +491,11 @@ file = "agentplatform/evals.py"
 find = """why = [] if r["mode"] == "correction" else ["""
 replace = "why = ["
 test = "tests/test_turns.py::test_a_corrected_mistake_shows_no_reason"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "copies that start together change the schema at once"
+file = "agentplatform/serve.py"
+find = """conn.execute("SELECT pg_advisory_lock(hashtextextended('switchyard start', 0))")"""
+replace = """conn.execute("SELECT 1")"""
+test = "tests/test_start_together.py::test_copies_that_start_together_take_turns"

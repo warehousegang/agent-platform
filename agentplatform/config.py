@@ -156,7 +156,8 @@ class SSOConfig(BaseModel, extra="forbid"):
     issuer: str
     client_id: str = Field(min_length=1, max_length=255)
     # The NAME of an environment variable holding the client secret. Never the secret itself.
-    client_secret_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    # Left out, no secret is shared: the platform signs, and the provider checks that with /sso/keys (ADR 0025).
+    client_secret_env: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
     groups_claim: str = "groups"
     scopes: list[str] = ["openid", "email", "profile"]
     # IdP group -> platform roles. Groups not listed here grant nothing.
@@ -287,8 +288,13 @@ def sync_tenants(configs: list[TenantConfig], added_by: str | None = None) -> li
     replaced, and who added it goes in its audit log in the same transaction.
     """
     from .db import control_plane_tx
+    from .staff import staff
 
     check_unique_issuers(configs)
+    if ours := staff():
+        for cfg in configs:
+            if cfg.sso and _issuer_key(cfg.sso.issuer) == _issuer_key(ours.sso.issuer):
+                raise ValueError(f"SSO issuer {cfg.sso.issuer} is the one platform staff use")
     check_unique_ingest(configs)
     changed = []
     with control_plane_tx() as conn:

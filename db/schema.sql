@@ -461,3 +461,33 @@ ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS queued boolean NOT NULL DE
 ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS run_as text;
 ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS run_roles text[];
 GRANT UPDATE (queued, run_as, run_roles) ON platform.ingests TO app_runtime;
+
+-- ==== FAC-183: Platform staff sign in through the platform's own identity provider (ADR 0025) ====
+-- Staff belong to no client, so their sign-ins in flight can't point at one. Rows live ten minutes either way.
+ALTER TABLE platform.sso_flows DROP CONSTRAINT IF EXISTS sso_flows_tenant_id_fkey;
+
+-- Who signed in as staff, and who was refused. Append-only, like the clients' audit log. Control plane only.
+CREATE TABLE IF NOT EXISTS platform.staff_sign_ins (
+  id         bigserial PRIMARY KEY,
+  user_id    text NOT NULL,
+  decision   text NOT NULL,                -- allow | deny
+  reason     text NOT NULL,
+  roles      text[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION platform.staff_log_is_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'staff_sign_ins is append-only';
+END $$;
+DROP TRIGGER IF EXISTS staff_log_no_update ON platform.staff_sign_ins;
+CREATE TRIGGER staff_log_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.staff_sign_ins
+  FOR EACH STATEMENT EXECUTE FUNCTION platform.staff_log_is_append_only();
+ALTER TABLE platform.staff_sign_ins ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.staff_sign_ins FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.staff_sign_ins';
+  EXECUTE format('CREATE POLICY control_plane ON platform.staff_sign_ins TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.staff_sign_ins FROM app_runtime;

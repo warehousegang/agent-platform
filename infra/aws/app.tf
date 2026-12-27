@@ -1,5 +1,6 @@
 locals {
   running    = var.image_tag != ""
+  demo       = var.staff == null
   public_url = "https://${aws_cloudfront_distribution.main.domain_name}"
 
   database_address = "${aws_db_instance.main.address}:5432/${aws_db_instance.main.db_name}?sslmode=verify-full&sslrootcert=/app/db/rds-global-bundle.pem"
@@ -108,8 +109,8 @@ resource "aws_ecs_task_definition" "app" {
 
     environment = concat([
       { name = "PORT", value = "8000" },
-      # Offline model only, capped runs, write API closed. Not a variable, so it can't be switched off by accident.
-      { name = "DEMO_MODE", value = "1" },
+      # Offline model only, capped runs, write API closed. It ends only when there are staff who can sign in.
+      { name = "DEMO_MODE", value = local.demo ? "1" : "0" },
       # No password here: Postgres clients read PGPASSWORD. The app derives the runtime login from this address.
       { name = "OWNER_DATABASE_URL", value = "postgresql://${aws_db_instance.main.username}@${local.database_address}" },
       { name = "PLATFORM_PUBLIC_URL", value = local.public_url },
@@ -119,7 +120,12 @@ resource "aws_ecs_task_definition" "app" {
       { name = "AWS_DEFAULT_REGION", value = var.region },
       ] : [], var.workers > 0 ? [
       { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
-    ] : [])
+      ] : [], local.demo ? [] : [
+      { name = "PLATFORM_STAFF", value = jsonencode({
+        sso    = { issuer = var.staff.issuer, client_id = var.staff.client_id }
+        people = var.staff.people
+      }) },
+    ])
 
     secrets = [
       { name = "PGPASSWORD", valueFrom = aws_secretsmanager_secret.app["owner-db-password"].arn },

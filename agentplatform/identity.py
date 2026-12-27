@@ -11,17 +11,23 @@ ADR 0010), which then issues this same session. Run credentials would move to as
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import time
 import uuid
 from dataclasses import dataclass, field
 
 import jwt
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 ISSUER = "agent-platform"
 USER_AUDIENCE = "platform-api"
 RUN_AUDIENCE = "platform-tools"
 RUN_CREDENTIAL_TTL_SECONDS = 300
+P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 
 
 class AuthError(Exception):
@@ -32,6 +38,19 @@ def _secret() -> str:
     from .settings import DEV_SIGNING_SECRET
 
     return os.environ.get("PLATFORM_SIGNING_SECRET") or DEV_SIGNING_SECRET
+
+
+def sign_in_key() -> tuple[ec.EllipticCurvePrivateKey, dict]:
+    """The key the platform proves itself to identity providers with, and its public half as a JWK (ADR 0025).
+
+    Derived from the signing secret, so there's nothing more to store, and it's replaced along with it.
+    """
+    raw = HKDF(hashes.SHA256(), length=48, salt=None, info=b"switchyard sign-in key 1").derive(_secret().encode())
+    key = ec.derive_private_key(int.from_bytes(raw) % (P256_ORDER - 1) + 1, ec.SECP256R1())
+    jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(key.public_key()))
+    public = {k: jwk[k] for k in ("kty", "crv", "x", "y")}
+    kid = hashlib.sha256(json.dumps(public, sort_keys=True).encode()).hexdigest()[:16]
+    return key, public | {"kid": kid, "use": "sig", "alg": "ES256"}
 
 
 @dataclass(frozen=True)

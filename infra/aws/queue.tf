@@ -125,7 +125,7 @@ resource "aws_ecs_task_definition" "worker" {
     linuxParameters = { initProcessEnabled = true }
 
     environment = [
-      { name = "DEMO_MODE", value = "1" },
+      { name = "DEMO_MODE", value = local.demo ? "1" : "0" },
       { name = "AWS_DEFAULT_REGION", value = var.region },
       { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
       { name = "DATABASE_URL", value = "postgresql://app_runtime@${local.database_address}" }, # never the owner's login

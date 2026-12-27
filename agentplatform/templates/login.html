@@ -10,13 +10,18 @@
          autocomplete="organization" spellcheck="false">
   <div class="actions"><button type="submit">Sign in with your identity provider</button></div>
 </form>
+{% endif %}
+{% if staff %}
+<p class="sub">Switchyard staff: <a href="/sso/platform/login">sign in with your work account</a>.</p>
+{% endif %}
+{% if sso or staff %}
 <p class="sub">Or paste a platform user token.</p>
 {% else %}
 <p class="sub">Paste a user token. Generate one with <code>python -m agentplatform.tokens</code>.</p>
 {% endif %}
 <form method="post" action="/login" style="max-width:560px">
   {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <textarea name="token" required {% if not sso %}autofocus{% endif %}></textarea>
+  <textarea name="token" required {% if not (sso or staff) %}autofocus{% endif %}></textarea>
   <div class="actions"><button type="submit">Sign in</button></div>
 </form>
 {% endblock %}

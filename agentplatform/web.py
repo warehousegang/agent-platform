@@ -43,6 +43,7 @@ templates.env.filters.update(
     agent_label=lambda v: wording.label(v, wording.AGENTS), reasons=wording.reasons)
 CLIENT_NAV = [("Overview", "/tenant"), ("Documents", "/documents"), ("Review", "/reviews")]
 FDE_NAV = [("My clients", "/fde"), ("Add a client", "/fde/new-client"), ("Building blocks", "/fde/catalog")]
+ADMIN_NAV = [("Portfolio", "/admin")]
 CHART_WEEKS = 8
 MAX_FORM_BYTES = 1_100_000  # one uploaded file and the fields around it
 
@@ -62,6 +63,10 @@ def _who(p: Principal) -> str:
     if p.is_fde:
         return f"{p.user_id} · forward-deployed engineer"
     return f"{p.user_id} · {p.tenant_id}"
+
+
+def _staff_nav(p: Principal) -> list[tuple[str, str]]:
+    return (ADMIN_NAV if p.is_platform_admin else []) + (FDE_NAV if p.is_fde else [])
 
 
 def _short(value, limit: int = 600) -> str:
@@ -89,14 +94,15 @@ def home(request: Request, ap_session: str | None = Cookie(default=None)):
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, "sso": _sso_offered()})
+    return templates.TemplateResponse(request, "login.html", {"who": None, "error": None, **_sign_in_ways()})
 
 
-def _sso_offered() -> bool:
-    """Show the identity-provider sign-in only when some client has it set up, and never in the demo."""
+def _sign_in_ways() -> dict:
+    """Offer an identity provider only where one is set up, and never in the demo."""
     from .sso import any_tenant_has_sso
+    from .staff import staff
 
-    return not demo_mode() and any_tenant_has_sso()
+    return {"sso": not demo_mode() and any_tenant_has_sso(), "staff": not demo_mode() and staff() is not None}
 
 
 @router.post("/login", response_class=HTMLResponse)
@@ -104,7 +110,7 @@ def login(request: Request, token: str = Form(...)):
     token = token.strip()
     if _page_principal(token) is None:
         return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid.",
-                                                                  "sso": _sso_offered()}, status_code=401)
+                                                                  **_sign_in_ways()}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=3600)
@@ -141,7 +147,7 @@ def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
         totals["documents_processed"]) else None
     totals["pass_rate"] = totals["completed"] / totals["runs"] if totals["runs"] else None
     return templates.TemplateResponse(request, "admin.html", {
-        "who": _who(p), "nav": [("Portfolio", "/admin")], "active": "/admin", "rows": rows, "totals": totals,
+        "who": _who(p), "nav": _staff_nav(p), "active": "/admin", "rows": rows, "totals": totals,
         "basis": {k: _weakest(rows, k) for k in ("documents_processed", "net_minutes_saved", "errors_caught",
                                                  "cost_per_outcome_usd")},
         "chart": _chart(weekly, {r["tenant"]: r["name"] for r in rows}), "baseline": _baseline()})
@@ -551,7 +557,7 @@ def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
         clients = [client_status(conn, cfg) for cfg in _assigned_configs(conn, p.user_id)]
     for c in clients:
         c["ttfv"] = _duration(c["time_to_first_value_s"])
-    return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "nav": FDE_NAV, "active": "/fde",
+    return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "nav": _staff_nav(p), "active": "/fde",
                                                           "clients": clients})
 
 
@@ -565,7 +571,7 @@ def new_client_form(request: Request, ap_session: str | None = Cookie(default=No
 
 def _new_client_page(request: Request, p: Principal, typed: dict, problems: list[str]):
     return templates.TemplateResponse(request, "fde_new_client.html", {
-        "who": _who(p), "nav": FDE_NAV, "active": "/fde/new-client", "typed": typed, "problems": problems,
+        "who": _who(p), "nav": _staff_nav(p), "active": "/fde/new-client", "typed": typed, "problems": problems,
         "demo": demo_mode()}, status_code=422 if problems else 200)
 
 
@@ -613,7 +619,7 @@ def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie
     config["users"] = [{"id": u.id, "roles": u.roles} for u in cfg.users]  # no emails in the console
     status["ttfv"] = _duration(status["time_to_first_value_s"])
     return templates.TemplateResponse(request, "fde_client.html", {
-        "who": _who(p), "nav": FDE_NAV, "active": "/fde", "c": status, "evals": evals,
+        "who": _who(p), "nav": _staff_nav(p), "active": "/fde", "c": status, "evals": evals,
         "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100)})
 
 
@@ -643,5 +649,5 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
             if ac.enabled:
                 agents.setdefault(a, []).append(c.id)
     return templates.TemplateResponse(request, "fde_catalog.html",
-                                      {"who": _who(p), "nav": FDE_NAV, "active": "/fde/catalog", "tools": tools,
+                                      {"who": _who(p), "nav": _staff_nav(p), "active": "/fde/catalog", "tools": tools,
                                        "agents": agents, "reviews": reviews})

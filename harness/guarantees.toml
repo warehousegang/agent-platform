@@ -310,3 +310,27 @@ file = "agentplatform/queue_worker.py"
 find = """if row["run_id"] and row["status"] != "failed":"""
 replace = "if False:"
 test = "tests/test_queue_worker.py::test_a_note_delivered_twice_makes_one_run"
+
+[[break]]
+guarantee = "budgets"
+name = "the public demo calls a real model if a client's file asks for one"
+file = "agentplatform/models.py"
+find = """ and not demo_mode():"""
+replace = ":"
+test = "tests/test_bedrock.py::test_the_demo_never_uses_a_real_model"
+
+[[break]]
+guarantee = "budgets"
+name = "a client is budgeted at a price below what its provider charges"
+file = "agentplatform/config.py"
+find = """if self.usd_per_mtok_input < low_in or self.usd_per_mtok_output < low_out:"""
+replace = "if False:"
+test = "tests/test_bedrock.py::test_bedrock_costs_its_own_price"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "tool workers can find the cloud role's credentials"
+file = "agentplatform/sandbox.py"
+find = """env = {"PATH": "/usr/bin:/bin","""
+replace = """env = {**{k: v for k, v in os.environ.items() if k.startswith("AWS")}, "PATH": "/usr/bin:/bin","""
+test = "tests/test_bedrock.py::test_tool_workers_get_no_aws_access"

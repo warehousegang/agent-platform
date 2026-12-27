@@ -40,6 +40,15 @@ A new version is steps 4 and 5 again. If it can't start, ECS goes back to the la
 ([ADR 0023](../../docs/adr/0023-queue-and-workers.md)), for about $18 a month each. It needs an `image_tag` built after
 the worker was added. In demo mode the site accepts no documents, so leave it at 0 until that's off.
 
+## Claude on Bedrock
+
+`bedrock_models = ["us.anthropic.claude-haiku-5-5"]` in `terraform.tfvars` lets the agents use that model, with no key
+([ADR 0024](../../docs/adr/0024-claude-through-bedrock.md)). A client uses it when its file says `provider: bedrock`.
+In demo mode none do. Tokens are billed on the AWS account.
+
+First, call the model once yourself as an administrator, for example in the Bedrock console's playground. That accepts
+the offer on AWS Marketplace, which the app isn't allowed to do. It can take 15 minutes to work after that.
+
 ## The state file
 
 The state stays on your machine in `terraform.tfstate`, which git ignores. It holds no passwords, but keep it:

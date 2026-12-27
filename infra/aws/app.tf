@@ -92,7 +92,7 @@ resource "aws_ecs_task_definition" "app" {
   cpu                      = 512 # on 256 a demo run takes about 8 seconds, on 512 about 4
   memory                   = 1024
   execution_role_arn       = aws_iam_role.start.arn
-  task_role_arn            = one([for k, r in aws_iam_role.task : r.arn if k == "app"]) # none without a queue
+  task_role_arn            = one([for k, r in aws_iam_role.task : r.arn if k == "app"]) # none without a queue or Bedrock
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -115,8 +115,9 @@ resource "aws_ecs_task_definition" "app" {
       { name = "PLATFORM_PUBLIC_URL", value = local.public_url },
       { name = "VISITOR_ADDRESS_HEADER", value = "CloudFront-Viewer-Address" },
       { name = "SECRETS_VERSION", value = tostring(var.secrets_version) }, # restarts the app when secrets change
-      ], var.workers > 0 ? [
+      ], length(local.task_roles) > 0 ? [
       { name = "AWS_DEFAULT_REGION", value = var.region },
+      ] : [], var.workers > 0 ? [
       { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
     ] : [])
 
@@ -161,6 +162,7 @@ resource "aws_ecs_service" "app" {
     aws_lb_listener.http,
     aws_iam_role_policy.start,
     aws_iam_role_policy.task,
+    aws_iam_role_policy.bedrock,
     aws_route.out,
     aws_secretsmanager_secret_version.app,
     aws_vpc_security_group_egress_rule.app_to_https,

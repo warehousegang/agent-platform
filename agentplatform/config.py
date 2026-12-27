@@ -16,9 +16,12 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+# Bedrock names a model by an inference profile: where it may run, then the model. us. stays in the US.
+BEDROCK_MODEL = re.compile(r"(us|ca|eu|au|jp|in|global)\.anthropic\.claude-[a-z0-9.:-]+")
+
 
 class ModelConfig(BaseModel):
-    provider: str = "offline"  # offline | anthropic
+    provider: str = "offline"  # offline | anthropic | bedrock
     name: str = "intake-heuristic-v1"
     # Prices per million tokens. Defaults are Claude Haiku 5.5 list prices (Dec 2026, prompts up to 100K tokens).
     usd_per_mtok_input: float = 0.10
@@ -29,9 +32,31 @@ class ModelConfig(BaseModel):
     @field_validator("provider")
     @classmethod
     def known_provider(cls, v: str) -> str:
-        if v not in {"offline", "anthropic"}:
+        if v not in {"offline", "anthropic", "bedrock"}:
             raise ValueError(f"unknown model provider '{v}'")
         return v
+
+    @model_validator(mode="after")
+    def bedrock_names_and_prices(self) -> ModelConfig:
+        named_for_bedrock = BEDROCK_MODEL.fullmatch(self.name) is not None
+        if self.provider == "anthropic" and named_for_bedrock:
+            raise ValueError(f"'{self.name}' is a Bedrock model id; set provider: bedrock")
+        if self.provider != "bedrock":
+            return self
+        if not named_for_bedrock:
+            raise ValueError(f"'{self.name}' isn't a Bedrock model id, such as us.anthropic.claude-haiku-5-5")
+        # Budgets are only as good as the prices they use, so a price that's missing or too low is refused.
+        prices = {"usd_per_mtok_input", "usd_per_mtok_output"}
+        if self.name.endswith(".claude-haiku-5-5"):  # keeping requests in one part of the world costs 10% more
+            low_in, low_out = (0.10, 0.50) if self.name.startswith("global.") else (0.11, 0.55)
+            if not prices & self.model_fields_set:
+                self.usd_per_mtok_input, self.usd_per_mtok_output = low_in, low_out
+            if self.usd_per_mtok_input < low_in or self.usd_per_mtok_output < low_out:
+                raise ValueError(f"'{self.name}' costs usd_per_mtok_input: {low_in:.2f} and "
+                                 f"usd_per_mtok_output: {low_out:.2f}")
+        elif not prices <= self.model_fields_set:
+            raise ValueError(f"set usd_per_mtok_input and usd_per_mtok_output for '{self.name}'")
+        return self
 
 
 class Budgets(BaseModel):

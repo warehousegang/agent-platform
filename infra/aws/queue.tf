@@ -15,8 +15,14 @@ locals {
     }
   }
 
-  # What the tasks may do in AWS, one role each: the app can only add notes, a worker can only take them.
-  task_permissions = var.workers > 0 ? {
+  # One role for each task that needs something in AWS.
+  task_roles = toset(concat(
+    var.workers > 0 || length(var.bedrock_models) > 0 ? ["app"] : [],
+    var.workers > 0 ? ["worker"] : [],
+  ))
+
+  # On the queue the app can only add notes, and a worker can only take them.
+  queue_permissions = var.workers > 0 ? {
     app    = ["sqs:SendMessage"]
     worker = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"]
   } : {}
@@ -44,13 +50,13 @@ resource "aws_sqs_queue" "dead" {
 }
 
 resource "aws_iam_role" "task" {
-  for_each           = local.task_permissions
+  for_each           = local.task_roles
   name               = "${var.name}-${each.key}"
   assume_role_policy = aws_iam_role.start.assume_role_policy # ECS tasks in this account
 }
 
 resource "aws_iam_role_policy" "task" {
-  for_each = local.task_permissions
+  for_each = local.queue_permissions
   name     = "queue"
   role     = aws_iam_role.task[each.key].id
   policy = jsonencode({
@@ -158,6 +164,7 @@ resource "aws_ecs_service" "worker" {
     aws_ecs_service.app, # it brings the database up to date when it starts
     aws_iam_role_policy.start,
     aws_iam_role_policy.task,
+    aws_iam_role_policy.bedrock,
     aws_vpc_security_group_egress_rule.worker_to_https,
     aws_vpc_security_group_egress_rule.worker_to_database,
     aws_vpc_security_group_ingress_rule.database_from_worker,

@@ -180,6 +180,66 @@ run "queue" {
   }
 }
 
+run "bedrock" {
+  variables {
+    workers        = 1
+    bedrock_models = ["us.anthropic.claude-haiku-5-5"]
+  }
+
+  assert {
+    condition = (
+      toset(keys(aws_iam_role_policy.bedrock)) == toset(["app", "worker"])
+      && alltrue([for p in aws_iam_role_policy.bedrock : jsondecode(p.policy).Statement == [
+        {
+          Action   = ["bedrock:InvokeModel"], Effect = "Allow"
+          Resource = ["arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-haiku-5-5"]
+        },
+        {
+          Action   = ["bedrock:InvokeModel"], Effect = "Allow"
+          Resource = ["arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-5-5"]
+          Condition = { StringEquals = {
+            "bedrock:InferenceProfileArn" = ["arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-haiku-5-5"]
+          } }
+        },
+      ]])
+    )
+    error_message = "The app and the workers may use the named models, through their profiles, and nothing else."
+  }
+
+  assert {
+    condition     = !can(regex("BEARER_TOKEN|API_KEY", aws_ecs_task_definition.app.container_definitions))
+    error_message = "Bedrock is reached with the task's role, never with a key."
+  }
+}
+
+run "bedrock_without_workers" {
+  variables {
+    bedrock_models = ["us.anthropic.claude-haiku-5-5"]
+  }
+
+  assert {
+    condition = (
+      keys(aws_iam_role_policy.bedrock) == ["app"]
+      && length(aws_iam_role_policy.task) + length(aws_sqs_queue.runs) == 0
+      && aws_ecs_task_definition.app.task_role_arn != null
+      && contains(
+        jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment, { name = "AWS_DEFAULT_REGION", value = "us-east-1" }
+      )
+    )
+    error_message = "Without workers the app runs the agents, so it needs Bedrock itself."
+  }
+}
+
+run "bedrock_takes_no_wildcards" {
+  command = plan
+
+  variables {
+    bedrock_models = ["us.anthropic.claude-*"]
+  }
+
+  expect_failures = [var.bedrock_models]
+}
+
 run "nothing_runs_without_an_image" {
   variables {
     image_tag = ""

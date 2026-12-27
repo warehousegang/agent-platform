@@ -173,15 +173,17 @@ def run_with_links(cred: RunCredential, conn, tool: Tool, parsed) -> dict:
 
 
 def backfill(tenant_id: str, entity_types: dict[str, EntityTypeConfig]) -> int:
-    """Link every existing contact (for databases that predate the graph). Idempotent."""
+    """Link every contact that has no links yet (for databases that predate the graph). Idempotent."""
     from .db import tenant_tx
 
     if "contact" not in entity_types:
         return 0
     with tenant_tx(tenant_id) as conn:
         contacts = conn.execute(
-            "SELECT name, email, company, source_document_id::text FROM platform.crm_contacts ORDER BY created_at"
-        ).fetchall()
+            """SELECT c.name, c.email, c.company, c.source_document_id::text FROM platform.crm_contacts c
+                WHERE NOT EXISTS (SELECT 1 FROM platform.entities e JOIN platform.relationships r ON r.from_id = e.id
+                                   WHERE e.type = 'contact' AND e.key = lower(c.email))
+                ORDER BY c.created_at""").fetchall()
     linked = 0
     for c in contacts:
         try:
@@ -256,12 +258,13 @@ def visible_links(conn, roles, limit: int = 50) -> list[dict]:
     entity_types = _entity_types_in_tx(conn)
     params = {"roles": list(roles), "types": _visible_types(entity_types, roles), "limit": limit}
     return conn.execute(
-        f"""SELECT a.type AS from_type, a.name AS from_name, r.kind, b.type AS to_type, b.name AS to_name
+        f"""SELECT a.id::text AS from_id, a.type AS from_type, a.name AS from_name, r.kind,
+                   b.type AS to_type, b.name AS to_name
               FROM platform.relationships r
               JOIN platform.entities a ON a.id = r.from_id
               JOIN platform.entities b ON b.id = r.to_id
              WHERE {VISIBLE.format(a="a")} AND {VISIBLE.format(a="b")}
-             ORDER BY a.name, r.kind, b.name
+             ORDER BY a.name, a.id, r.kind, b.name
              LIMIT %(limit)s""", params).fetchall()
 
 

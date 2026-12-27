@@ -17,6 +17,11 @@ from collections.abc import Iterable
 from .identity import Principal
 
 CONTENT_FIELDS = ("reason", "input", "result")
+# The title of the first document a run read, for a query over ``platform.runs r``. Content: pass the row
+# through ``hide_run_content``.
+DOCUMENT_READ = """(SELECT e.result->'document'->>'title' FROM platform.audit_events e
+                    WHERE e.run_id = r.id AND e.tool = 'read_document' AND e.result->>'status' = 'ok'
+                    ORDER BY e.id LIMIT 1)"""
 
 
 def viewer_roles(conn, p: Principal) -> frozenset[str]:
@@ -31,9 +36,10 @@ def covers(viewer: frozenset[str], run_roles: Iterable[str] | None) -> bool:
 
 
 def hide_run_content(run: dict, viewer: frozenset[str]) -> dict:
-    """Replace the run's roles with a flag, and drop its stop reason if the viewer may not read it."""
+    """Replace the run's roles with a flag, and drop what came from its content if the viewer may not read it."""
     visible = covers(viewer, run.pop("roles"))
-    return {**run, "content_hidden": not visible, "stop_reason": run["stop_reason"] if visible else None}
+    hidden = {} if visible else {k: None for k in ("stop_reason", "document", "saved") if k in run}
+    return {**run, **hidden, "content_hidden": not visible}
 
 
 def load_trail(conn, p: Principal, run_id: str) -> tuple[dict, list[dict]] | None:
@@ -43,16 +49,47 @@ def load_trail(conn, p: Principal, run_id: str) -> tuple[dict, list[dict]] | Non
     except ValueError:
         return None
     run = conn.execute(
-        """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, roles
+        """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, roles,
+                  sample, started_at, extract(epoch FROM ended_at - started_at)::float AS duration_s
              FROM platform.runs WHERE id = %s""", (rid,)).fetchone()
     if run is None:
         return None
     run = hide_run_content(run, viewer_roles(conn, p))
     events = conn.execute(
-        """SELECT id, event_type, tool, decision, reason, input, result, tokens, cost_usd::float, created_at
+        """SELECT id, user_id, event_type, tool, decision, reason, input, result, tokens, cost_usd::float, created_at
              FROM platform.audit_events WHERE run_id = %s ORDER BY id""", (rid,)).fetchall()
     for e in events:
         e["content_hidden"] = run["content_hidden"]
         if run["content_hidden"]:
             e.update(dict.fromkeys(CONTENT_FIELDS))
     return run, events
+
+
+def recent_runs(conn, viewer: frozenset[str], limit: int = 20) -> list[dict]:
+    """A client's newest runs, with the document each one read and the contact it saved.
+
+    Both come from the run's log, so they follow the same rule as the rest of its content.
+    """
+    rows = conn.execute(
+        f"""SELECT r.id::text, r.agent, r.user_id, r.status, r.stop_reason, r.tokens_used, r.cost_usd::float,
+                  r.started_at, r.roles, extract(epoch FROM r.ended_at - r.started_at)::float AS duration_s,
+                  {DOCUMENT_READ} AS document,
+                  (SELECT string_agg(e.input->>'name', ', ' ORDER BY e.id) FROM platform.audit_events e
+                    WHERE e.run_id = r.id AND e.decision = 'allow'
+                      AND e.result->>'status' IN ('created', 'updated')) AS saved
+             FROM platform.runs r ORDER BY r.started_at DESC LIMIT %s""", (limit,)).fetchall()
+    return [hide_run_content(r, viewer) for r in rows]
+
+
+def evidence(events: list[dict]) -> dict:
+    """For a reviewer: the document a run read and the contact it proposed, from an already filtered trail."""
+    document = proposed = None
+    for e in events:
+        result, args = e["result"] or {}, e["input"] or {}
+        if e["event_type"] != "tool_call":
+            continue
+        if e["tool"] == "read_document" and result.get("status") == "ok":
+            document = result["document"]
+        elif "email" in args:
+            proposed = {k: args.get(k) for k in ("company", "name", "email")}
+    return {"document": document, "proposed": proposed}

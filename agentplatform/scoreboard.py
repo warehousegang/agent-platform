@@ -14,24 +14,10 @@ from __future__ import annotations
 from .config import ValueConfig
 from .models import OFFLINE
 
-SCOREBOARD_SQL = """
-WITH r AS (
-  SELECT tenant_id,
-         count(*)                                         AS runs,
-         count(*) FILTER (WHERE status = 'completed')     AS completed,
-         count(*) FILTER (WHERE status = 'stopped_budget') AS stopped_budget,
-         count(*) FILTER (WHERE status = 'needs_review')  AS needs_review,
-         count(*) FILTER (WHERE model IS NULL OR model = %(offline)s) AS simulated_runs,
-         coalesce(sum(cost_usd), 0)                       AS cost_usd,
-         avg(extract(epoch FROM ended_at - started_at))   AS avg_latency_s
-    FROM platform.runs GROUP BY tenant_id
-), a AS (
-  SELECT tenant_id,
-         count(*) FILTER (WHERE decision = 'deny')        AS blocked_actions,
-         count(*) FILTER (WHERE decision = 'allow' AND result->>'status' = 'validation_failed') AS refused_writes
-    FROM platform.audit_events GROUP BY tenant_id
-), s AS (
-  SELECT tenant_id, run_id, input->>'source_document_id' AS document, lower(input->>'email') AS email
+# What each run saved, and the runs a reviewer corrected. The totals and the weekly figures share it.
+SAVED_SQL = """
+s AS (
+  SELECT tenant_id, run_id, input->>'source_document_id' AS document, lower(input->>'email') AS email, created_at
     FROM platform.audit_events
    WHERE tool IN ('crm_upsert_contact', 'crm_sandbox_upsert') AND decision = 'allow'
      AND result->>'status' IN ('created', 'updated')
@@ -43,7 +29,26 @@ WITH r AS (
     FROM k JOIN s ON s.tenant_id = k.tenant_id AND s.run_id = k.run_id
    WHERE k.expected IS NOT NULL GROUP BY k.tenant_id, k.run_id, k.expected
   HAVING NOT (jsonb_agg(s.email) @> k.expected AND jsonb_agg(s.email) <@ k.expected)
-), d AS (  -- distinct source documents, so re-running the same document never inflates value
+)"""
+
+SCOREBOARD_SQL = """
+WITH r AS (
+  SELECT tenant_id,
+         count(*)                                         AS runs,
+         count(*) FILTER (WHERE status = 'completed')     AS completed,
+         count(*) FILTER (WHERE status = 'stopped_budget') AS stopped_budget,
+         count(*) FILTER (WHERE status = 'needs_review')  AS needs_review,
+         count(*) FILTER (WHERE model IS NULL OR model = %(offline)s) AS simulated_runs,
+         count(*) FILTER (WHERE sample)                   AS sample_runs,
+         coalesce(sum(cost_usd), 0)                       AS cost_usd,
+         avg(extract(epoch FROM ended_at - started_at))   AS avg_latency_s
+    FROM platform.runs GROUP BY tenant_id
+), a AS (
+  SELECT tenant_id,
+         count(*) FILTER (WHERE decision = 'deny')        AS blocked_actions,
+         count(*) FILTER (WHERE decision = 'allow' AND result->>'status' = 'validation_failed') AS refused_writes
+    FROM platform.audit_events GROUP BY tenant_id
+), """ + SAVED_SQL + """, d AS (  -- distinct source documents, so re-running the same document never inflates value
   SELECT s.tenant_id,
          count(DISTINCT s.document) FILTER (WHERE w.run_id IS NULL) AS documents_processed,
          count(DISTINCT s.document)                       AS documents_touched
@@ -61,7 +66,7 @@ WITH r AS (
 SELECT t.id AS tenant, t.name,
        coalesce(r.runs, 0) AS runs, coalesce(r.completed, 0) AS completed,
        coalesce(r.stopped_budget, 0) AS stopped_budget, coalesce(r.needs_review, 0) AS needs_review,
-       coalesce(r.simulated_runs, 0) AS simulated_runs,
+       coalesce(r.simulated_runs, 0) AS simulated_runs, coalesce(r.sample_runs, 0) AS sample_runs,
        coalesce(a.blocked_actions, 0) AS blocked_actions,
        coalesce(a.refused_writes, 0) AS refused_writes,
        coalesce(d.documents_processed, 0) AS documents_processed,
@@ -84,6 +89,22 @@ SELECT t.id AS tenant, t.name,
 
 def scoreboard(conn) -> list[dict]:
     return [_with_value(row) for row in conn.execute(SCOREBOARD_SQL, {"offline": OFFLINE}).fetchall()]
+
+
+WEEKLY_SQL = "WITH " + SAVED_SQL + """
+, d AS (  -- each document counts once, in the week it was first saved
+  SELECT s.tenant_id, s.document, date_trunc('week', min(s.created_at) AT TIME ZONE 'UTC')::date AS week
+    FROM s JOIN platform.tenants t ON t.id = s.tenant_id AND coalesce(t.config->>'kind', 'client') = 'client'
+   WHERE NOT EXISTS (SELECT 1 FROM w WHERE w.tenant_id = s.tenant_id AND w.run_id = s.run_id)
+   GROUP BY s.tenant_id, s.document
+)
+SELECT tenant_id AS tenant, week, count(*) AS documents FROM d GROUP BY tenant_id, week ORDER BY week, tenant_id
+"""
+
+
+def documents_by_week(conn) -> list[dict]:
+    """Documents saved per client and week (Monday, UTC). Adds up to the scoreboard's ``documents_processed``."""
+    return conn.execute(WEEKLY_SQL).fetchall()
 
 
 def _with_value(row: dict) -> dict:
@@ -126,4 +147,9 @@ def _with_value(row: dict) -> dict:
         "cost_usd": cost,
         "cost_per_outcome_usd": (cost[0], f"all model spend, failed runs included, per saved document; {cost[1]}"),
     }.items()}
+    if row["sample_runs"]:  # invented history counts, so nothing it feeds may claim to be measured
+        note = f"; {row['sample_runs']} of {row['runs']} runs are sample history made for this demo"
+        for figure in row["basis"].values():
+            if figure["kind"] in ("measured", "entered"):
+                figure.update(kind="simulated", detail=figure["detail"] + note)
     return row

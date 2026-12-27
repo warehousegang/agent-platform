@@ -167,7 +167,7 @@ def client_status(conn, cfg: TenantConfig) -> dict:
                   (SELECT count(*) FROM platform.documents d WHERE d.tenant_id = t.id) AS documents,
                   (SELECT count(*) FROM platform.runs r WHERE r.tenant_id = t.id) AS runs,
                   (SELECT min(r.ended_at) FROM platform.runs r
-                    WHERE r.tenant_id = t.id AND r.status = 'completed') AS first_completed
+                    WHERE r.tenant_id = t.id AND r.status = 'completed' AND NOT r.sample) AS first_completed
              FROM platform.tenants t WHERE t.id = %s""", (tid,)).fetchone()
     ev = conn.execute(  # a proposed config's result says nothing about this client until that config is loaded
         """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,

@@ -227,6 +227,12 @@ model (no AI spend), and the JSON API's tenant routes are closed. See
 
 `python -c "import secrets; print(secrets.token_urlsafe(40))"` makes a good random value.
 
+## On AWS (written, not running)
+
+`infra/aws` is Terraform for the same demo on ECS Fargate, RDS and Secrets Manager, behind CloudFront. Its tests run
+against a stand-in for AWS, and **nothing has been created in AWS yet**. See
+[ADR 0020](docs/adr/0020-aws-first-slice.md) and [the steps](infra/aws/README.md).
+
 ## A real CRM connector, and promotion to stable
 
 `crm_sandbox_upsert` writes contacts to a client's HubSpot through the CRM v3 contacts API (search

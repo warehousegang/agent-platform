@@ -1,0 +1,79 @@
+# Passwords are made here, sent to Secrets Manager and RDS, and never written to the Terraform state:
+# "ephemeral" values live only while Terraform runs, and "_wo" (write-only) arguments aren't saved.
+
+locals {
+  secrets = toset(["owner-db-password", "app-runtime-password", "signing-secret"])
+}
+
+ephemeral "random_password" "new" {
+  for_each = local.secrets
+  length   = 48
+  special  = false
+}
+
+resource "aws_secretsmanager_secret" "app" {
+  for_each                = local.secrets
+  name                    = "${var.name}/${each.key}"
+  recovery_window_in_days = 0 # so the whole setup can be deleted and made again the same day
+}
+
+resource "aws_secretsmanager_secret_version" "app" {
+  for_each                 = local.secrets
+  secret_id                = aws_secretsmanager_secret.app[each.key].id
+  secret_string_wo         = ephemeral.random_password.new[each.key].result
+  secret_string_wo_version = var.secrets_version
+}
+
+# Read back what was stored, rather than reusing the value above. If an apply stops halfway, the next one
+# makes a new random value, and the database would get a password that the stored secret doesn't match.
+ephemeral "aws_secretsmanager_secret_version" "owner" {
+  secret_id = aws_secretsmanager_secret_version.app["owner-db-password"].secret_id
+}
+
+resource "aws_db_subnet_group" "main" {
+  name       = var.name
+  subnet_ids = aws_subnet.private[*].id
+}
+
+resource "aws_db_parameter_group" "main" {
+  name   = "${var.name}-postgres16"
+  family = "postgres16"
+
+  parameter {
+    name  = "rds.force_ssl"
+    value = "1"
+  }
+}
+
+resource "aws_db_instance" "main" {
+  identifier     = var.name
+  engine         = "postgres"
+  engine_version = "16" # what CI tests against
+  instance_class = "db.t4g.micro"
+  db_name        = "switchyard"
+
+  username            = "switchyard_owner"
+  password_wo         = ephemeral.aws_secretsmanager_secret_version.owner.secret_string
+  password_wo_version = var.secrets_version
+
+  storage_type      = "gp3"
+  allocated_storage = 20
+  storage_encrypted = true
+
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  parameter_group_name   = aws_db_parameter_group.main.name
+  vpc_security_group_ids = [aws_security_group.database.id]
+  publicly_accessible    = false
+  multi_az               = false
+
+  backup_retention_period         = 7
+  auto_minor_version_upgrade      = true
+  apply_immediately               = true
+  enabled_cloudwatch_logs_exports = ["postgresql"]
+  engine_lifecycle_support        = "open-source-rds-extended-support-disabled" # never bill for an old version
+
+  # The data is invented and the app makes it again on an empty database, so deleting this is allowed.
+  # With real client data both of these have to change.
+  deletion_protection = false
+  skip_final_snapshot = true
+}

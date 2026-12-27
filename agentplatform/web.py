@@ -27,7 +27,7 @@ from .replay import ReplayError, replay_run
 from .reviews import ReviewError, decide, queue
 from .runtime import run_agent
 from .scoreboard import scoreboard
-from .settings import demo_mode
+from .settings import demo_mode, secure_cookies, visitor_address
 from .trails import hide_run_content, load_trail, viewer_roles
 
 router = APIRouter(include_in_schema=False)
@@ -94,7 +94,7 @@ def login(request: Request, token: str = Form(...)):
         return templates.TemplateResponse(request, "login.html", {"who": None, "error": "That token isn't valid.",
                                                                   "sso": _sso_offered()}, status_code=401)
     resp = RedirectResponse("/", status_code=303)
-    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=request.url.scheme == "https",
+    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=3600)
     return resp
 
@@ -300,7 +300,7 @@ def demo_login(request: Request, persona: str = Form(...)):
             raise HTTPException(503, "demo data is not loaded")
         token = issue_user_token(persona, p["tenant"], row["roles"], ttl=3600)
     resp = RedirectResponse("/", status_code=303)
-    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=request.url.scheme == "https",
+    resp.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=3600)
     return resp
 
@@ -312,7 +312,7 @@ def demo_run(request: Request, ap_session: str | None = Cookie(default=None)):
     p = _page_principal(ap_session)
     if p is None or p.is_platform_staff:
         raise HTTPException(403, "sign in as a client user")
-    if not demo_limiter.allow(request.client.host if request.client else "unknown"):
+    if not demo_limiter.allow(visitor_address(request.headers, request.client and request.client.host)):
         raise HTTPException(429, "demo run limit reached; try again later")
     company, contact = random.choice(FAKE_CONTACTS)
     email = f"{contact.split()[0].lower()}.{random.randint(100, 999)}@{company.split()[0].lower()}.example"

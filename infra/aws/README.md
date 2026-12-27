@@ -1,0 +1,39 @@
+# switchyard on AWS
+
+The public demo on Fargate and RDS. The reasons, the cost and what isn't verified are in
+[ADR 0020](../../docs/adr/0020-aws-first-slice.md). **Applying this creates resources that cost about $52 a month.**
+
+## Check it, without an AWS account
+
+```bash
+terraform init -backend=false && terraform validate && terraform test
+```
+
+## Create it
+
+You need Terraform 1.11 or later, Docker, and the AWS CLI signed in to the right account.
+
+1. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill in the account id and email.
+2. `terraform init`, then `terraform apply`. Read the plan before you say yes. Billing starts here. It makes everything
+   but starts no app, because there's no image yet.
+3. Click the link in the email from AWS, or the alarms go nowhere.
+4. Build and push the image, from the root of the repo:
+
+   ```bash
+   REPO=$(terraform -chdir=infra/aws output -raw image_repository)
+   TAG=$(git rev-parse --short HEAD)
+   aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "${REPO%%/*}"
+   docker build --platform linux/arm64 -t "$REPO:$TAG" . && docker push "$REPO:$TAG"
+   ```
+5. Set `image_tag` in `terraform.tfvars` to that tag and `terraform apply` again. The first start takes a few minutes,
+   because it fills the database and runs the evals. Then open `terraform output url`.
+
+A new version is steps 4 and 5 again. If it can't start, ECS goes back to the last one.
+
+The state stays on your machine in `terraform.tfstate`, which git ignores. It holds no passwords, but keep it:
+without it Terraform can't update or delete what it made.
+
+## Delete it
+
+`terraform destroy` removes everything, including the database and its data. CloudFront makes this slow. Check the
+bill a day later.

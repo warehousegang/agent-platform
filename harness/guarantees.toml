@@ -198,6 +198,22 @@ replace = "Principal(principal.user_id, principal.tenant_id, roles | principal.r
 test = "tests/test_sso.py::test_runs_keep_the_narrower_session_roles"
 
 [[break]]
+guarantee = "client sign-in"
+name = "session cookies travel over plain http behind a proxy"
+file = "agentplatform/settings.py"
+find = """return scheme == "https" or os.environ.get("PLATFORM_PUBLIC_URL", "").lower().startswith("https://")"""
+replace = """return scheme == "https\""""
+test = "tests/test_deploy_aws.py::test_cookies_are_secure_when_the_public_url_is_https"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "an owner that isn't a superuser leaves the runtime role able to bypass row-level security"
+file = "db/schema.sql"
+find = "LOGIN PASSWORD 'app_runtime_dev' NOBYPASSRLS NOSUPERUSER;"
+replace = "LOGIN PASSWORD 'app_runtime_dev' NOBYPASSRLS NOSUPERUSER; EXECUTE format('GRANT %I TO app_runtime', current_user);"
+test = "tests/test_deploy_aws.py::test_schema_and_isolation_hold_when_the_owner_is_not_a_superuser"
+
+[[break]]
 guarantee = "FDE console"
 name = "an engineer sees clients they aren't assigned to"
 file = "agentplatform/web.py"

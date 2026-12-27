@@ -32,7 +32,8 @@ results come from the note, never from headers in the mail, which a sender can w
 for about three hours, then kept aside with an alarm. In Terraform it's one setting, `mail_domain`, empty by default.
 
 ## Consequences
-* **It hasn't received a real email.** SES, S3 and Lambda are stood in for in the tests.
+* SES, S3 and Lambda are stood in for in the tests. On 2026-12-27 one real email, sent by hand, went through all of them
+  on AWS and became a document. No other mail provider or attachment has been tried.
 * **Attachments aren't read.** The document names them. An email with only a PDF waits for a person, who can't do much
   with it yet. Reading PDFs is the next gap to close.
 * A sender whose domain has no DMARC record can't be confirmed, so their mail always waits, even if they're listed.

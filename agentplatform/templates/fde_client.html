@@ -40,7 +40,8 @@
 <h2>Model</h2>
 {% if model.provider == "offline" %}<p>This client's agents use the practice model, which follows a script. It isn't AI.</p>
 {% else %}<p>This client's agents use Claude (<code>{{ model.name }}</code>).</p>{% endif %}
-{% if model_test and model_test.outcome == "running" %}<p class="callout quiet"><span>Testing on <strong>{{ model_test.model }}</strong> since {{ model_test.started_at.strftime("%H:%M UTC") }}, asked for by {{ model_test.asked_by }}. It takes a few minutes. Reload the page to see the result.</span></p>
+{% if model_test and model_test.outcome == "running" and model_test.waiting %}<p class="callout quiet"><span>Waiting for another client's tests to finish, then testing on <strong>{{ model_test.model }}</strong>. Asked for by {{ model_test.asked_by }}. Reload the page to see the result.</span></p>
+{% elif model_test and model_test.outcome == "running" %}<p class="callout quiet"><span>Testing on <strong>{{ model_test.model }}</strong> since {{ model_test.started_at.strftime("%H:%M UTC") }}, asked for by {{ model_test.asked_by }}. It takes a few minutes. Reload the page to see the result.</span></p>
 {% elif model_test and model_test.outcome != "switched" %}<div class="callout" role="alert"><div><strong>{{ "The tests didn't pass on" if model_test.outcome == "refused" else "The test didn't finish on" }} {{ model_test.model }}, so nothing changed.</strong>
   {% if model_test.reasons %}<ul style="margin:8px 0 0; padding-left:20px">{% for x in model_test.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}</div></div>{% endif %}
 {% if not demo and sign_in.here and offered and offered.name != model.name and not (model_test and model_test.outcome == "running") %}

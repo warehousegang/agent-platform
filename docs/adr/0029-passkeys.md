@@ -38,5 +38,5 @@ Terraform), and it should have it before the first link goes out.
 * A second device needs the passkey to sync to it, or a phone to scan the code the browser shows.
 * The admin sees the email addresses of a client's staff, to send each link to the right person. Engineers still don't.
 * Staff of the platform keep signing in through their own provider ([ADR 0025](0025-staff-sign-in.md)).
-* The tests use a stand-in for the device. The pages were also tried in Chromium with its simulated one, not yet with a
-  real phone or laptop.
+* The tests use a stand-in for the device. The pages were also tried in Chromium with its simulated one, and on
+  2026-12-27 one was made on a real laptop, on AWS. No phone has been tried.

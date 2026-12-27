@@ -15,6 +15,7 @@ import psycopg
 from .config import TenantConfig
 from .db import control_plane_tx
 from .onboarding import Refused, add_client, check_new
+from .turns import turn
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ class Adding:
 
     def _run(self) -> None:
         try:
-            add_client(self.cfg, self.by)
+            with turn("new_clients", self.id):
+                add_client(self.cfg, self.by)
             outcome, self.problems = "added", []
         except Refused as exc:
             outcome, self.problems = "refused", exc.problems
@@ -68,7 +70,7 @@ def unfinished(conn, by: str) -> list[dict]:
     """What this engineer is adding, or tried to this week, unless it has since been added."""
     return conn.execute(
         f"""SELECT * FROM (
-              SELECT DISTINCT ON (client_id) id, client_id, name, started_at, reasons,
+              SELECT DISTINCT ON (client_id) id, client_id, name, started_at, reasons, waiting,
                      CASE WHEN outcome IS NULL AND started_at < now() - interval '{GIVEN_UP_AFTER}'
                           THEN 'failed' ELSE coalesce(outcome, 'running') END AS outcome
                 FROM platform.new_clients WHERE asked_by = %s AND started_at > now() - interval '7 days'

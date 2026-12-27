@@ -227,13 +227,13 @@ def check_new(cfg: TenantConfig) -> None:
 
 def add_client(cfg: TenantConfig, by: str) -> None:
     """Check a new client's config, run the eval gate on it, and only then put it in use (ADR 0022)."""
-    from .evals import gate_verdict, record_results, run_suite, summarize
+    from .evals import failures, gate_verdict, record_results, run_suite, summarize
 
     check_new(cfg)
     summary = summarize(run_suite([cfg], k=1), [cfg]) | {"model": "offline"}
     ok, reasons = gate_verdict(summary)
     if not ok:
-        raise Refused(["The tests didn't pass, so this client wasn't added.", *reasons])
+        raise Refused(["The tests didn't pass, so this client wasn't added.", *reasons, *failures(summary)])
     try:
         sync_tenants([cfg], added_by=by)
     except ValueError as exc:

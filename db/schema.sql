@@ -527,6 +527,7 @@ CREATE TABLE IF NOT EXISTS platform.model_tests (
   ended_at    timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS model_tests_one_running ON platform.model_tests (tenant_id) WHERE outcome IS NULL;
+ALTER TABLE platform.model_tests ADD COLUMN IF NOT EXISTS waiting boolean NOT NULL DEFAULT false;  -- for its turn
 ALTER TABLE platform.model_tests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform.model_tests FORCE ROW LEVEL SECURITY;
 DO $$
@@ -549,6 +550,7 @@ CREATE TABLE IF NOT EXISTS platform.new_clients (
   ended_at   timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS new_clients_one_running ON platform.new_clients (client_id) WHERE outcome IS NULL;
+ALTER TABLE platform.new_clients ADD COLUMN IF NOT EXISTS waiting boolean NOT NULL DEFAULT false;  -- for its turn
 ALTER TABLE platform.new_clients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE platform.new_clients FORCE ROW LEVEL SECURITY;
 DO $$

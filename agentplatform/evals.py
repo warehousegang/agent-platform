@@ -336,6 +336,21 @@ def gate_verdict(summary: dict) -> tuple[bool, list[str]]:
     return not reasons, reasons
 
 
+def failures(summary: dict) -> list[str]:
+    """Each test that didn't pass, with the first reason, for the engineer's page.
+
+    A corrected mistake comes from the client's own documents, so only its count is shown, never the reason.
+    """
+    lines = []
+    for r in summary["scenarios"]:
+        if r["pass_k"]:
+            continue
+        why = [] if r["mode"] == "correction" else [p for t in r["trials"] for p in t["problems"]]
+        count = f"Test '{r['scenario']}' passed {r['passed']} of {r['k']} times"
+        lines.append(f"{count}: {why[0][:300]}" if why else count)
+    return lines
+
+
 def markdown_summary(summary: dict, gate: tuple[bool, list[str]] | None) -> str:
     lines = [f"### Eval suite ({summary['model']})", "",
              "| Client | Scenario | Mode | Passed | Result | Attempts |", "|---|---|---|---|---|---|"]

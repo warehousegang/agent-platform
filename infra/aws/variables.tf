@@ -37,6 +37,17 @@ variable "staff" {
   }
 }
 
+variable "app_cpu" {
+  description = "The web app's processor, in Fargate units: 512 is half a CPU. It gets twice as many MB of memory. More makes pages and client tests faster, and costs more."
+  type        = number
+  default     = 512
+
+  validation {
+    condition     = contains([512, 1024, 2048], var.app_cpu)
+    error_message = "Use 512, 1024 or 2048."
+  }
+}
+
 variable "workers" {
   description = "Copies of the worker that runs agents from the queue. 0 means no queue: the app runs them itself."
   type        = number

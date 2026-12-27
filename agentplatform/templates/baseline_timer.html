@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Timed documents · switchyard{% endblock %}
+{% block title %}Timed documents · Switchyard{% endblock %}
 {% block body %}
 <h1>{{ "Review what the agent flagged" if s.kind == "review" else "Process these documents by hand" }}</h1>
 {% if item is none %}
@@ -26,8 +26,8 @@
   <form method="post" action="/answer" autocomplete="off">
     <input type="hidden" name="item" value="{{ item.id }}">
     {% for f in ("name", "company", "email") %}
-    <label class="sub" for="{{ f }}">{{ f|capitalize }}</label><br>
-    <input id="{{ f }}" name="{{ f }}" style="width:100%; padding:9px; margin:0 0 12px; font:13px var(--mono); color:var(--ink); background:var(--bg-deep); border:1px solid var(--line); border-radius:8px" {% if loop.first %}autofocus{% endif %}>
+    <label for="{{ f }}">{{ f|capitalize }}</label>
+    <input id="{{ f }}" name="{{ f }}" style="margin:0 0 12px" {% if loop.first %}autofocus{% endif %}>
     {% endfor %}
     <button name="action" value="save">Save contact</button>
     <button name="action" value="nothing" class="btn-ghost">Save nothing</button>

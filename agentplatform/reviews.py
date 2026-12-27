@@ -12,7 +12,7 @@ import json
 import uuid
 
 from .identity import Principal
-from .trails import covers, hide_run_content, viewer_roles
+from .trails import DOCUMENT_READ, covers, hide_run_content, viewer_roles
 
 CAPABILITY = "review_runs"
 DECISIONS = ("approved", "rejected")
@@ -38,7 +38,8 @@ def queue(conn, p: Principal, limit: int = 100) -> dict:
     viewer = viewer_roles(conn, p)
     reviewer = is_reviewer(conn, viewer)
     waiting = conn.execute(
-        """SELECT r.id::text, r.agent, r.user_id, r.started_at, r.stop_reason, r.roles FROM platform.runs r
+        f"""SELECT r.id::text, r.agent, r.user_id, r.started_at, r.stop_reason, r.roles, {DOCUMENT_READ} AS document
+              FROM platform.runs r
             WHERE r.status = 'needs_review'
               AND NOT EXISTS (SELECT 1 FROM platform.run_reviews v WHERE v.run_id = r.id)
             ORDER BY r.started_at LIMIT %s""", (limit,)).fetchall()
@@ -52,6 +53,12 @@ def queue(conn, p: Principal, limit: int = 100) -> dict:
         r["can_decide"] = reviewer and not r["content_hidden"]
     decided = [_hide_note(hide_run_content(r, viewer)) for r in decided]
     return {"waiting": waiting, "decided": decided, "reviewer": reviewer}
+
+
+def count_waiting(conn) -> int:
+    return conn.execute(
+        """SELECT count(*) AS n FROM platform.runs r WHERE r.status = 'needs_review'
+              AND NOT EXISTS (SELECT 1 FROM platform.run_reviews v WHERE v.run_id = r.id)""").fetchone()["n"]
 
 
 def _hide_note(row: dict) -> dict:

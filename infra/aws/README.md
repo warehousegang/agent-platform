@@ -34,6 +34,14 @@ You need Terraform 1.14 or later, Docker, and the AWS CLI 2.32 or later.
 
 A new version is steps 4 and 5 again. If it can't start, ECS goes back to the last one.
 
+## Queue and workers
+
+`workers = 1` in `terraform.tfvars` adds a queue and one worker that runs the agents
+([ADR 0023](../../docs/adr/0023-queue-and-workers.md)), for about $18 a month each. It needs an `image_tag` built after
+the worker was added. In demo mode the site accepts no documents, so leave it at 0 until that's off.
+
+## The state file
+
 The state stays on your machine in `terraform.tfstate`, which git ignores. It holds no passwords, but keep it:
 without it Terraform can't update or delete what it made.
 

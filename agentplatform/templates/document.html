@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ d.title }} · Switchyard{% endblock %}
 {% block body %}
+{% if d.in_line or d.state == "working" %}<meta http-equiv="refresh" content="5">{% endif %}
 <p style="margin:0 0 12px"><a href="/documents">All documents</a></p>
 <h1 style="overflow-wrap:anywhere">{{ d.title }} <span class="pill {{ states[d.state][2] }}">{{ states[d.state][0] }}</span></h1>
 <p class="sub">{{ d.source }}, {{ d.created_at.strftime("%b %d, %H:%M") }} UTC. May be read by {{ d.acl_roles|join(", ")|replace("_", " ") }}.</p>
 {% if d.state == "needs_review" %}<div class="callout"><div><strong>This one needs a person.</strong> The platform wouldn't finish it alone.</div>
   <a class="btn" href="/reviews?run={{ d.run_id }}">Review it</a></div>{% endif %}
+{% if d.in_line %}<div class="callout quiet" role="status"><div><strong>It's in line for the agent.</strong> This page updates by itself.</div></div>{% endif %}
 {% if may_run %}<form method="post" action="/documents/{{ d.id }}/run" class="callout quiet">
   <div><strong>{{ "The agent hasn't run on this yet." if d.state == "waiting" else "The last attempt didn't finish." }}</strong></div>
   <button type="submit">{{ "Run the agent" if d.state == "waiting" else "Try again" }}</button></form>{% endif %}

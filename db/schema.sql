@@ -453,3 +453,11 @@ GRANT USAGE ON SEQUENCE platform.ingests_id_seq TO app_runtime;
 -- ==== FAC-173: evals don't load the config they test (ADR 0019) ====
 -- Set when the config tested wasn't the one in use at the time. NULL means it was.
 ALTER TABLE platform.eval_runs ADD COLUMN IF NOT EXISTS proposed_hash text;
+
+-- ==== FAC-181: runs wait in a queue for a worker (ADR 0023) ====
+-- queued: the document is stored and no worker has started on it. The note on the queue only points here, so
+-- who the run acts as is kept in this row: the person or service user, with the roles their session had.
+ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS queued boolean NOT NULL DEFAULT false;
+ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS run_as text;
+ALTER TABLE platform.ingests ADD COLUMN IF NOT EXISTS run_roles text[];
+GRANT UPDATE (queued, run_as, run_roles) ON platform.ingests TO app_runtime;

@@ -22,6 +22,18 @@ locals {
         statistic   = "Minimum", comparison = "LessThanThreshold", threshold = 1, minutes = 5, missing = "breaching"
       }
     } : {},
+    var.workers > 0 ? {
+      queue-slow = { # also what shows that no worker is running
+        description = "A document has waited over 10 minutes for a worker"
+        namespace   = "AWS/SQS", metric = "ApproximateAgeOfOldestMessage", dimensions = { QueueName = aws_sqs_queue.runs[0].name }
+        statistic   = "Maximum", comparison = "GreaterThanThreshold", threshold = 600, minutes = 5, missing = "notBreaching"
+      }
+      queue-dead-letters = {
+        description = "A note on the queue couldn't be dealt with"
+        namespace   = "AWS/SQS", metric = "ApproximateNumberOfMessagesVisible", dimensions = { QueueName = aws_sqs_queue.dead[0].name }
+        statistic   = "Maximum", comparison = "GreaterThanThreshold", threshold = 0, minutes = 5, missing = "notBreaching"
+      }
+    } : {},
     {
       app-errors = {
         description = "More than 5 server errors in 5 minutes"

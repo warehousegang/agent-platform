@@ -19,6 +19,12 @@ variable "image_tag" {
   default     = ""
 }
 
+variable "workers" {
+  description = "Copies of the worker that runs agents from the queue. 0 means no queue: the app runs them itself."
+  type        = number
+  default     = 0
+}
+
 variable "secrets_version" {
   description = "Raise by one to replace every password and the signing secret. Signs everyone out."
   type        = number

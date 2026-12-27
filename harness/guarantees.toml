@@ -278,3 +278,35 @@ file = "agentplatform/config.py"
 find = """if conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (cfg.id,)).fetchone():"""
 replace = "if False:"
 test = "tests/test_documents_page.py::test_adding_never_replaces_a_client"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "a note on the queue is believed without the platform's signature"
+file = "agentplatform/run_queue.py"
+find = """options={"require": ["exp", "tenant", "ingest"]}"""
+replace = """options={"verify_signature": False}"""
+test = "tests/test_queue_worker.py::test_a_forged_note_runs_nothing"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "the queue worker accepts the database owner's login"
+file = "agentplatform/queue_worker.py"
+find = """if os.environ.get("OWNER_DATABASE_URL"):"""
+replace = "if False:"
+test = "tests/test_queue_worker.py::test_the_worker_needs_no_owner_login"
+
+[[break]]
+guarantee = "policy outside the model"
+name = "a queued run gets more roles than its sender's session had"
+file = "agentplatform/queue_worker.py"
+find = """frozenset(row["run_roles"] or [])"""
+replace = """frozenset(["ops_manager", "counter_staff"])"""
+test = "tests/test_queue_worker.py::test_the_worker_runs_with_the_senders_roles_and_no_more"
+
+[[break]]
+guarantee = "budgets"
+name = "a note delivered twice runs the agent twice"
+file = "agentplatform/queue_worker.py"
+find = """if row["run_id"] and row["status"] != "failed":"""
+replace = "if False:"
+test = "tests/test_queue_worker.py::test_a_note_delivered_twice_makes_one_run"

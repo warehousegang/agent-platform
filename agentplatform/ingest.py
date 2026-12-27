@@ -10,6 +10,9 @@ document and never becomes the agent's task. The run acts as the client's declar
 credential covers only the document that arrived.
 
 Senders retry anything that isn't a 2xx, so each message is processed once and a failure can be resumed.
+
+With a queue (``run_queue.py``, ADR 0023) the message is stored and answered with 202, and a worker runs the agent.
+Without one the run happens inside the request.
 """
 
 from __future__ import annotations
@@ -17,19 +20,21 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
 from email import policy as email_policy
 from email.parser import BytesParser
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 
+from . import run_queue
 from .config import TenantConfig
 from .db import tenant_tx
-from .documents import CLAIM_MINUTES, RUNNABLE, find_document
+from .documents import CLAIM_MINUTES, find_document, may_start
 from .identity import Principal
 from .models import build_model
 from .runtime import AgentNotAllowed, RunResult, read_tenant_config, run_agent
@@ -48,6 +53,7 @@ OURS = ("upload:", "document:")  # message ids made here, for documents staff ad
 CLIENT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}\Z")
 
 router = APIRouter()
+log = logging.getLogger("agentplatform.ingest")
 
 
 class MessageIn(BaseModel, extra="forbid"):
@@ -148,14 +154,18 @@ def _service_user(cfg: TenantConfig) -> Principal:
 # ---------------------------------------------------------------------------- once per message
 
 
+def lock_ingests(conn, tenant_id: str) -> None:
+    """One claim at a time per client: makes the hourly count exact and settles two deliveries at once."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || %s, 0))", (tenant_id,))
+
+
 def _claim(cfg: TenantConfig, p: Principal, m: Message, agent: str, acl_roles: list[str],
            max_per_hour: int, event: str = "message_ingested") -> tuple[dict, bool]:
     """Take this message, storing its document the first time. Returns its row, and whether to run it now."""
     with tenant_tx(cfg.id) as conn:
-        # One claim at a time per client: makes the hourly count exact and settles two deliveries at once.
-        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || %s, 0))", (cfg.id,))
+        lock_ingests(conn, cfg.id)
         row = conn.execute(
-            """SELECT i.id, i.content_hash, i.document_id::text, i.run_id::text, i.attempts, r.status,
+            """SELECT i.id, i.content_hash, i.document_id::text, i.run_id::text, i.attempts, i.queued, r.status,
                       i.claimed_at < now() - make_interval(mins => %s) AS stale
                  FROM platform.ingests i LEFT JOIN platform.runs r ON r.id = i.run_id
                 WHERE i.message_id = %s""", (CLAIM_MINUTES, m.message_id)).fetchone()
@@ -175,14 +185,26 @@ def _claim(cfg: TenantConfig, p: Principal, m: Message, agent: str, acl_roles: l
             conn.execute("""INSERT INTO platform.audit_events (user_id, agent, event_type, result)
                             VALUES (%s, %s, %s, %s)""",
                          (p.user_id, agent, event, json.dumps({"document_id": doc})))
+            _line_up(conn, p, row)
             return row, True
-        return _claim_again(conn, row, m.digest)
+        return _claim_again(conn, p, row, m.digest)
 
 
-def _claim_again(conn, row: dict, digest: str) -> tuple[dict, bool]:
+def _line_up(conn, p: Principal, row: dict) -> None:
+    """With a queue, leave the row for a worker, with who the run acts as. Without one, the caller runs it now."""
+    queued = run_queue.enabled()
+    conn.execute("UPDATE platform.ingests SET queued = %s, run_as = %s, run_roles = %s WHERE id = %s",
+                 (queued, p.user_id if queued else None, sorted(p.roles) if queued else None, row["id"]))
+
+
+def _claim_again(conn, p: Principal, row: dict, digest: str) -> tuple[dict, bool]:
     """The same message or document again: resume it if its last attempt failed or died, else leave it."""
     if row["content_hash"] != digest:
         raise HTTPException(409, "a different message with this id was already received")
+    if row["queued"]:  # no worker has started on it. Its note may never have been sent, so it's sent again
+        conn.execute("UPDATE platform.ingests SET claimed_at = now() WHERE id = %s", (row["id"],))
+        _line_up(conn, p, row)
+        return row, True
     if row["run_id"] and row["status"] != "failed":
         return row, False
     if not row["run_id"] and not row["stale"]:
@@ -191,13 +213,27 @@ def _claim_again(conn, row: dict, digest: str) -> tuple[dict, bool]:
         return row, False
     conn.execute("""UPDATE platform.ingests SET run_id = NULL, attempts = attempts + 1, claimed_at = now()
                      WHERE id = %s""", (row["id"],))
+    _line_up(conn, p, row)
     return {**row, "attempts": row["attempts"] + 1}, True
 
 
 def _release(cfg: TenantConfig, row: dict) -> None:
     """Nothing ran, so the next delivery may try at once."""
     with tenant_tx(cfg.id) as conn:
-        conn.execute("UPDATE platform.ingests SET claimed_at = '-infinity' WHERE id = %s", (row["id"],))
+        conn.execute("UPDATE platform.ingests SET claimed_at = '-infinity' WHERE id = %s AND attempts = %s",
+                     (row["id"], row["attempts"]))
+
+
+def _send_note(cfg: TenantConfig, row: dict) -> bool:
+    """Tell the workers about a stored document. If that fails nothing is lost, and it can be started again."""
+    try:
+        run_queue.send(cfg.id, row["id"])
+        return True
+    except Exception:
+        log.exception("no note was sent for client %s, ingest %s", cfg.id, row["id"])
+        with tenant_tx(cfg.id) as conn:  # unless it was sent after all and a worker has it
+            conn.execute("UPDATE platform.ingests SET claimed_at = '-infinity' WHERE id = %s AND queued", (row["id"],))
+        return False
 
 
 def process(cfg: TenantConfig, m: Message) -> dict:
@@ -205,10 +241,15 @@ def process(cfg: TenantConfig, m: Message) -> dict:
     row, run_now = _claim(cfg, p, m, cfg.ingest.agent, cfg.ingest.acl_roles or cfg.roles.get("read_document", []),
                           cfg.ingest.max_per_hour)
     answer = {"document_id": row["document_id"], "attachments_ignored": m.attachments}
+    if run_now and run_queue.enabled():
+        if not _send_note(cfg, row):
+            raise HTTPException(503, "the message is saved but wasn't queued; send it again",
+                                headers={"Retry-After": "60"})
+        return {**answer, "run_id": None, "status": "queued", "duplicate": False}
     if not run_now:
         return {**answer, "run_id": row["run_id"], "status": row["status"] or "failed", "duplicate": True}
     try:
-        result = _run(cfg, p, row, cfg.ingest.agent)
+        result = run_document(cfg, p, row, cfg.ingest.agent)
     except AgentNotAllowed as exc:
         raise HTTPException(503, f"ingest isn't set up: {exc}") from exc
     if result.status == "failed" and row["attempts"] < MAX_ATTEMPTS:  # e.g. the model is down: ask for a redelivery
@@ -216,7 +257,7 @@ def process(cfg: TenantConfig, m: Message) -> dict:
     return {**answer, "run_id": result.run_id, "status": result.status, "duplicate": False}
 
 
-def _run(cfg: TenantConfig, p: Principal, row: dict, agent: str) -> RunResult:
+def run_document(cfg: TenantConfig, p: Principal, row: dict, agent: str) -> RunResult:
     """Run the agent on this one document, and note which run it was."""
     try:
         result = run_agent(p, agent, TASK, build_model(cfg.model), documents=frozenset({row["document_id"]}))
@@ -224,7 +265,9 @@ def _run(cfg: TenantConfig, p: Principal, row: dict, agent: str) -> RunResult:
         _release(cfg, row)
         raise
     with tenant_tx(cfg.id) as conn:
-        conn.execute("UPDATE platform.ingests SET run_id = %s WHERE id = %s", (result.run_id, row["id"]))
+        # If this took so long that another attempt has begun, the row belongs to that one.
+        conn.execute("UPDATE platform.ingests SET run_id = %s WHERE id = %s AND attempts = %s",
+                     (result.run_id, row["id"], row["attempts"]))
     return result
 
 
@@ -261,7 +304,7 @@ def upload(p: Principal, title: str, body: str, acl_roles: list[str]) -> str:
         raise HTTPException(422, "include one of your own roles, or the agent can't read it for you")
     key = hashlib.sha256(json.dumps([title, body, acl_roles]).encode()).hexdigest()
     m = Message(f"upload:{key}", title, body)
-    row, run_now = _claim(cfg, p, m, _agent(cfg), acl_roles, UPLOADS_PER_HOUR, "document_uploaded")
+    row, run_now = _claim(cfg, p, m, agent_for(cfg), acl_roles, UPLOADS_PER_HOUR, "document_uploaded")
     if run_now:
         _run_for_staff(cfg, p, row)
     return row["document_id"]
@@ -271,15 +314,15 @@ def process_again(p: Principal, document_id: str) -> None:
     """Run the agent on a document that never got a finished run. One with a result is left alone."""
     cfg, roles = _may_add(p)
     with tenant_tx(cfg.id) as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || %s, 0))", (cfg.id,))
+        lock_ingests(conn, cfg.id)
         doc = find_document(conn, roles, document_id)
         if doc is None:
             raise HTTPException(404, "document not found")
-        if doc["state"] not in RUNNABLE:
+        if not may_start(doc):
             raise HTTPException(409, "this document already has a result or is being processed")
         digest = Message("", doc["title"], doc["body"]).digest
         row = conn.execute(
-            """SELECT i.id, i.content_hash, i.document_id::text, i.run_id::text, i.attempts, r.status,
+            """SELECT i.id, i.content_hash, i.document_id::text, i.run_id::text, i.attempts, i.queued, r.status,
                       i.claimed_at < now() - make_interval(mins => %s) AS stale
                  FROM platform.ingests i LEFT JOIN platform.runs r ON r.id = i.run_id
                 WHERE i.document_id = %s ORDER BY i.id LIMIT 1""", (CLAIM_MINUTES, doc["id"])).fetchone()
@@ -288,26 +331,32 @@ def process_again(p: Principal, document_id: str) -> None:
                 """INSERT INTO platform.ingests (message_id, content_hash, document_id) VALUES (%s, %s, %s)
                    RETURNING id, document_id::text, attempts""",
                 (f"document:{doc['id']}", digest, doc["id"])).fetchone()
+            _line_up(conn, p, row)
         else:
-            row, run_now = _claim_again(conn, row, digest)
+            row, run_now = _claim_again(conn, p, row, digest)
             if not run_now:
                 raise HTTPException(409, f"the agent has already tried this document {MAX_ATTEMPTS} times")
     _run_for_staff(cfg, p, row)
 
 
-def _agent(cfg: TenantConfig) -> str:
+def agent_for(cfg: TenantConfig) -> str:
     return cfg.ingest.agent if cfg.ingest else "document_intake"
 
 
 def _run_for_staff(cfg: TenantConfig, p: Principal, row: dict) -> None:
+    if run_queue.enabled():
+        if not _send_note(cfg, row):
+            raise HTTPException(503, "the document is saved, but the agent couldn't be started; "
+                                     "open it from the documents page and run the agent there")
+        return
     try:
-        _run(cfg, p, row, _agent(cfg))
+        run_document(cfg, p, row, agent_for(cfg))
     except AgentNotAllowed as exc:
         raise HTTPException(403, str(exc)) from exc
 
 
 @router.post("/v1/ingest/{client_id}")
-async def ingest(client_id: str, request: Request, authorization: str = Header(default="")) -> dict:
+async def ingest(client_id: str, request: Request, response: Response, authorization: str = Header(default="")) -> dict:
     if demo_mode():
         raise HTTPException(403, "the public demo is read-only")
     cfg = await run_in_threadpool(_authenticate, client_id, authorization)
@@ -317,4 +366,7 @@ async def ingest(client_id: str, request: Request, authorization: str = Header(d
         if len(raw) > MAX_BYTES:
             raise HTTPException(413, f"the request is over {MAX_BYTES} bytes")
     message = parse(request.headers.get("content-type", ""), raw)
-    return await run_in_threadpool(process, cfg, message)
+    answer = await run_in_threadpool(process, cfg, message)
+    if answer["status"] == "queued":
+        response.status_code = 202
+    return answer

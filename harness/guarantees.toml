@@ -236,3 +236,11 @@ file = "agentplatform/evals.py"
 find = 'raw["model"]["fallback"] = None'
 replace = "pass"
 test = "tests/test_fallback.py::test_evals_and_corrections_never_use_it"
+
+[[break]]
+guarantee = "tenant isolation"
+name = "the pages show a run's document and contact to a colleague without its roles"
+file = "agentplatform/trails.py"
+find = """{k: None for k in ("stop_reason", "document", "saved") if k in run}"""
+replace = """{"stop_reason": None}"""
+test = "tests/test_front_end.py::test_new_page_elements_hide_a_run_from_someone_without_its_roles"

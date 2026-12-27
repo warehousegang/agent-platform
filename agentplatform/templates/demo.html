@@ -1,47 +1,41 @@
 {% extends "base.html" %}
-{% block title %}switchyard · governed agents for many companies{% endblock %}
-{% block body %}
-<div class="window">
-  <div class="window-bar">
-    <span class="dot" style="background:var(--mag)"></span><span class="dot" style="background:var(--vio)"></span><span class="dot" style="background:var(--cyan)"></span>
-    <span style="margin-left:10px">switchyard: ~</span><span class="status">ONLINE</span>
+{% block title %}Switchyard: AI agents across your companies{% endblock %}
+{% block page %}
+<style>
+  .split { display:flex; flex-wrap:wrap; min-height:100vh; }
+  .cover { flex:1 1 400px; background:var(--deep); color:#fff; padding:56px; display:flex; flex-direction:column; justify-content:space-between; gap:64px; }
+  .cover h1 { font-size:42px; line-height:1.12; letter-spacing:-.02em; margin-bottom:20px; }
+  .cover p { margin:0; color:#cfe3dd; max-width:460px; } .cover a { color:#fff; } .cover > div { max-width:460px; }
+  .seats { flex:1.35 1 460px; padding:56px; display:flex; flex-direction:column; justify-content:center; }
+  .seats > div { max-width:720px; width:100%; }
+  .seat { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; padding:18px 0; border-bottom:1px solid var(--line); }
+  .seat div { flex:1 1 200px; } .seat strong { display:block; font-weight:600; font-size:16px; } .seat span { font-size:14px; color:var(--muted); }
+  .seat button { min-width:156px; justify-content:center; }
+  @media (max-width:640px) { .cover, .seats { padding:32px 20px; } .cover h1 { font-size:32px; } }
+</style>
+<div class="split">
+  <div class="cover">
+    <div style="font-size:20px; font-weight:700; letter-spacing:-.01em">Switchyard</div>
+    <div><h1>AI agents across your companies, with the controls built in.</h1>
+      <p style="font-size:17px">See what the agents did, what it was worth, and who checked it.</p></div>
+    <p style="font-size:14px">A portfolio project by <a href="https://thomashoward.dev" target="_blank" rel="noopener">Thomas Howard</a>.
+      The three companies are fictional. <a href="https://github.com/warehousegang/agent-platform">Source and design notes</a></p>
   </div>
-  <div class="window-body">
-    <p class="prompt">whoami</p>
-    <h1 style="font-size:56px; font-weight:800; margin:4px 0 6px; line-height:1.05">
-      <span style="background:linear-gradient(90deg,var(--mag),var(--vio),var(--cyan)); -webkit-background-clip:text; background-clip:text; color:transparent">switchyard</span></h1>
-    <p class="eyebrow" style="margin:0 0 22px">multi-tenant agent platform · built by thomas howard</p>
-    <p style="font-size:17px; max-width:760px; margin:0 0 30px; color:var(--ink)">One governed platform for running AI agents
-      inside many companies at once. Each company is isolated in the database, every tool call is decided by policy
-      outside the model, and every action lands in an append-only audit trail.</p>
-
-    <p class="prompt">ls ~/seats</p>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); margin-top:10px">
-      {% set colors = {"dana": "var(--mag)", "priya": "var(--vio)", "alex": "var(--cyan)", "admin": "var(--gold)"} %}
+  <main class="seats"><div>
+    <h2 style="font-size:24px; margin-bottom:6px">Choose a seat</h2>
+    <p class="sub" style="margin:0 0 20px">Each seat sees only what that person is allowed to see.</p>
+    <div style="border-top:1px solid var(--ink)">
       {% for p in personas %}
-      <form method="post" action="/demo/login" class="card" style="max-width:none; border-top:3px solid {{ colors[p.key] }}; display:flex; flex-direction:column">
+      <form method="post" action="/demo/login" class="seat">
         <input type="hidden" name="persona" value="{{ p.key }}">
-        <div class="k">{{ p.company }}</div>
-        <div style="font:700 15px var(--mono); margin:6px 0 4px; color:{{ colors[p.key] }}">{{ p.title }}</div>
-        <div style="color:var(--muted); font-size:13px; flex:1">{{ p.blurb }}</div>
-        <div><button type="submit">Enter as {{ p.name }} →</button></div>
+        <div><strong>{{ p.company }}</strong><span>{{ p.title }}</span></div>
+        <div><span>{{ p.blurb }}</span></div>
+        <button type="submit"{% if not loop.first %} class="btn-ghost"{% endif %}>Enter as {{ p.name }}</button>
       </form>
       {% endfor %}
     </div>
-
-    <p class="prompt" style="margin-top:8px">cat guarantees.txt</p>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); margin:10px 0 0">
-      <div class="card"><div style="font:700 13px var(--mono); color:var(--mag)">isolation in the database</div>
-        <div style="color:var(--muted); font-size:13px">Row-level security on every table. Another company's data doesn't exist from inside a run.</div></div>
-      <div class="card"><div style="font:700 13px var(--mono); color:var(--vio)">policy outside the model</div>
-        <div style="color:var(--muted); font-size:13px">The model proposes; code decides. A prompt injection can't widen what a call may do.</div></div>
-      <div class="card"><div style="font:700 13px var(--mono); color:var(--cyan)">append-only audit</div>
-        <div style="color:var(--muted); font-size:13px">Who asked, which agent acted, which tool ran, what changed. Not editable, even by the owner.</div></div>
-      <div class="card"><div style="font:700 13px var(--mono); color:var(--gold)">evals gate every release</div>
-        <div style="color:var(--muted); font-size:13px">pass^k per company, leak tests with canaries. A change that breaks one company can't merge.</div></div>
-    </div>
-  </div>
+    <p class="note" style="margin-top:20px">Agent runs here use a scripted stand-in for the AI model, so nothing costs money, and each visitor
+      gets a limited number.</p>
+  </div></main>
 </div>
-<p class="note">The three companies are fictional. Agent runs here use a deterministic offline model (no AI spend) and are
-  capped per visitor. <a href="https://github.com/warehousegang/agent-platform">Source and design notes ↗</a></p>
 {% endblock %}

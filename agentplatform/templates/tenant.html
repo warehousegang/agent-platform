@@ -1,61 +1,72 @@
 {% extends "base.html" %}
-{% block title %}{{ row.name }} · switchyard{% endblock %}
+{% block title %}{{ row.name }} · Switchyard{% endblock %}
 {% block body %}
 <h1>{{ row.name }}</h1>
-<p class="sub">Your company's agent runs. Only your company's data is visible here.
-  <a href="/reviews">Review queue</a></p>
+<p class="sub">Your company's agent runs. Only your company's data is visible here.</p>
+{% if waiting %}
+<div class="callout"><div><strong>{{ waiting }} run{{ "" if waiting == 1 else "s" }} need{{ "s" if waiting == 1 else "" }} a person.</strong>
+  The platform wouldn't finish {{ "it" if waiting == 1 else "them" }} alone.</div><a class="btn" href="/reviews">Review {{ "it" if waiting == 1 else "them" }}</a></div>
+{% endif %}
 {% macro figure(label, value, key) %}
   <div class="card"><div class="k">{{ label }}</div><div class="v">{{ value }}</div>
-    <div class="basis"><span class="pill {{ row.basis[key].kind }}">{{ row.basis[key].kind }}</span> {{ row.basis[key].detail }}</div></div>
+    <span class="pill {{ row.basis[key].kind }}">{{ row.basis[key].kind|basis_label }}</span><div class="basis logged">{{ row.basis[key].detail }}</div></div>
 {% endmacro %}
-<div class="cards wide">
-  {{ figure("Hours saved, net", "%.1f"|format((row.net_minutes_saved / 60)|round(1) + 0), "net_minutes_saved") }}
-  {{ figure("Errors caught", row.errors_caught, "errors_caught") }}
-  {{ figure("Cost per outcome", "—" if row.cost_per_outcome_usd is none else "$%.4f"|format(row.cost_per_outcome_usd), "cost_per_outcome_usd") }}
-  {{ figure("Documents saved", row.documents_processed, "documents_processed") }}
-  {{ figure("Review minutes", "%.0f"|format(row.review_minutes), "review_minutes") }}
-  {{ figure("Model spend", "$%.4f"|format(row.cost_usd), "cost_usd") }}
+<div class="cards">
+  {{ figure("Hours returned, after review", "%.1f"|format((row.net_minutes_saved / 60)|round(1) + 0), "net_minutes_saved") }}
+  {{ figure("Documents handled", "{:,}".format(row.documents_processed), "documents_processed") }}
+  {{ figure("Mistakes stopped before saving", row.errors_caught, "errors_caught") }}
+  {{ figure("Model cost per document", "—" if row.cost_per_outcome_usd is none else "$%.4f"|format(row.cost_per_outcome_usd), "cost_per_outcome_usd") }}
 </div>
-<p class="sub">{{ row.runs }} runs · {{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }} completed without review or a stop</p>
-{% include "_baseline.html" %}
+<details style="margin-top:20px"><summary>Review time and total spend</summary>
+<table style="margin-top:8px"><tbody>
+  {% for label, value, key in (("Time people spent reviewing", "%.0f min"|format(row.review_minutes), "review_minutes"), ("Model spend", "$%.4f"|format(row.cost_usd), "cost_usd")) %}
+  <tr><th scope="row">{{ label }}</th><td class="n">{{ value }}</td><td><span class="pill {{ row.basis[key].kind }}">{{ row.basis[key].kind|basis_label }}</span> {{ row.basis[key].detail }}</td></tr>
+  {% endfor %}
+</tbody></table></details>
 {% if demo %}
-<form method="post" action="/demo/run" style="max-width:none; margin-bottom:20px; display:flex; gap:16px; align-items:center">
-  <div><strong>Try it.</strong> <span class="sub">Adds a new fictional {{ "dealer application" if row.tenant == "northwind-hvac" else "supplier form" }}
-    and runs the intake agent on it. You'll land on the run's audit trail.</span></div>
-  <button type="submit" style="margin:0; white-space:nowrap">Run the intake agent</button>
+<form method="post" action="/demo/run" class="callout quiet" style="margin:40px 0 0">
+  <div><strong>Try it.</strong> This adds a new fictional {{ "dealer application" if row.tenant == "northwind-hvac" else "supplier form" }},
+    runs the agent on it, and takes you to the run's record.</div>
+  <button type="submit">Run the intake agent</button>
 </form>
 {% endif %}
-<table>
-  <tr><th>Started (UTC)</th><th>Agent</th><th>User</th><th>Status</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Duration</th><th></th></tr>
+<section>
+<div class="head"><h2>Latest runs</h2><p class="sub">{{ "{:,}".format(row.runs) }} runs in all, {{ "—" if row.pass_rate is none else "%.0f%%"|format(row.pass_rate * 100) }} finished without review or a stop. Times are UTC.</p></div>
+<div class="scroll"><table style="min-width:860px">
+  <thead><tr><th>Document</th><th>Started</th><th>By</th><th>Status</th><th>Outcome</th><th class="n">Cost</th><th class="n">Time taken</th></tr></thead>
+  <tbody>
   {% for r in runs %}
   <tr>
-    <td>{{ r.started_at.strftime("%b %d %H:%M:%S") }}</td>
-    <td>{{ r.agent }}</td>
+    <th scope="row"><a href="/runs/{{ r.id }}">{{ r.document or r.agent|agent_label }}</a></th>
+    <td>{{ r.started_at.strftime("%b %d, %H:%M") }}</td>
     <td>{{ r.user_id }}</td>
-    <td><span class="pill {{ r.status }}">{{ r.status }}</span>{% if r.stop_reason %}<br><span class="sub">{{ r.stop_reason }}</span>{% endif %}</td>
-    <td class="n">{{ r.tokens_used }}</td>
-    <td class="n">${{ "%.5f"|format(r.cost_usd) }}</td>
-    <td class="n">{{ "—" if r.duration_s is none else "%.1fs"|format(r.duration_s) }}</td>
-    <td><a href="/runs/{{ r.id }}">Audit trail</a></td>
+    <td><span class="pill {{ r.status }}">{{ r.status|status_label }}</span></td>
+    <td>{% if r.content_hidden %}<span class="sub">Hidden: this run used roles you don't have.</span>{% elif r.stop_reason %}<span class="logged">{{ r.stop_reason }}</span>{% elif r.saved %}Saved {{ r.saved }}{% endif %}</td>
+    <td class="n">${{ "%.4f"|format(r.cost_usd) }}</td>
+    <td class="n">{{ "—" if r.duration_s is none else "%.1f s"|format(r.duration_s) }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="8" class="sub">No runs yet.</td></tr>
+  <tr><td colspan="7" class="sub">No runs yet.</td></tr>
   {% endfor %}
-</table>
-
-<h2 id="context-graph">Context graph</h2>
-<p class="sub">Contacts linked to their company and the document they came from, by code after each
-  contact write. Only what your roles may see is shown, with no hint of anything else.</p>
-<table>
-  <tr><th>From</th><th>Relationship</th><th>To</th></tr>
-  {% for l in links %}
-  <tr>
-    <td><span class="sub">{{ l.from_type }}</span> {{ l.from_name }}</td>
-    <td><code>{{ l.kind }}</code></td>
-    <td><span class="sub">{{ l.to_type }}</span> {{ l.to_name }}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="3" class="sub">No links you can see yet.</td></tr>
-  {% endfor %}
-</table>
+  </tbody>
+</table></div>
+</section>
+<section id="context-graph">
+<div class="head"><h2>Contacts and where they came from</h2><p class="sub">Only what your roles may see.</p></div>
+{% if contacts %}
+<div class="scroll"><table style="min-width:640px">
+  <thead><tr><th>Contact</th><th>Company</th><th>Source document</th></tr></thead>
+  <tbody>{% for c in contacts %}
+  <tr><th scope="row">{{ c.name }}</th><td>{{ (c.company or [])|join(", ") }}</td><td>{{ (c.document or [])|join(", ") }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if contacts|length == 10 %}<p class="note">The first 10 by name.</p>{% endif %}
+<details style="margin-top:14px"><summary>Context graph: the links behind this table</summary>
+<table class="plain" style="margin-top:8px"><tr><th>From</th><th>Relationship</th><th>To</th></tr>
+  {% for l in links %}<tr><td><span class="sub">{{ l.from_type }}</span> {{ l.from_name }}</td><td><code>{{ l.kind }}</code></td>
+    <td><span class="sub">{{ l.to_type }}</span> {{ l.to_name }}</td></tr>{% endfor %}
+</table></details>
+{% else %}<p class="sub">No links you can see yet.</p>{% endif %}
+</section>
+{% include "_baseline.html" %}
 {% endblock %}

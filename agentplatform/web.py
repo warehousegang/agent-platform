@@ -12,27 +12,36 @@ import random
 import threading
 import time
 from collections import deque
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from . import wording
 from .corrections import correct
 from .corrections import form as correction_form
 from .db import control_plane_tx, tenant_tx
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
 from .replay import ReplayError, replay_run
-from .reviews import ReviewError, decide, queue
+from .reviews import ReviewError, count_waiting, decide, queue
 from .runtime import run_agent
-from .scoreboard import scoreboard
+from .scoreboard import documents_by_week, scoreboard
 from .settings import demo_mode, secure_cookies, visitor_address
-from .trails import hide_run_content, load_trail, viewer_roles
+from .trails import evidence, load_trail, recent_runs, viewer_roles
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 COOKIE = "ap_session"
+templates.env.globals.update(demo_mode=demo_mode)
+templates.env.filters.update(
+    status_label=lambda v: wording.label(v, wording.STATUS), basis_label=lambda v: wording.label(v, wording.BASIS),
+    agent_label=lambda v: wording.label(v, wording.AGENTS), reasons=wording.reasons)
+CLIENT_NAV = [("Overview", "/tenant"), ("Review", "/reviews")]
+FDE_NAV = [("My clients", "/fde"), ("Building blocks", "/fde/catalog")]
+CHART_WEEKS = 8
 
 
 def _page_principal(token: str | None) -> Principal | None:
@@ -115,10 +124,49 @@ def admin_page(request: Request, ap_session: str | None = Cookie(default=None)):
         raise HTTPException(403, "platform admin only")
     with control_plane_tx() as conn:
         rows = scoreboard(conn)
-    totals = {k: sum(r[k] for r in rows) for k in ("runs", "documents_processed", "net_minutes_saved",
-                                                   "errors_caught", "cost_usd")}
-    return templates.TemplateResponse(request, "admin.html", {"who": _who(p), "rows": rows, "totals": totals,
-                                                      "baseline": _baseline()})
+        weekly = documents_by_week(conn)
+        waiting = {r["tenant_id"]: r["n"] for r in conn.execute(
+            """SELECT r.tenant_id, count(*) AS n FROM platform.runs r
+                WHERE r.status = 'needs_review' AND NOT EXISTS (
+                      SELECT 1 FROM platform.run_reviews v WHERE v.tenant_id = r.tenant_id AND v.run_id = r.id)
+                GROUP BY r.tenant_id""").fetchall()}
+    for r in rows:
+        r["waiting"] = waiting.get(r["tenant"], 0)
+    totals = {k: sum(r[k] for r in rows) for k in ("runs", "completed", "documents_processed", "net_minutes_saved",
+                                                   "errors_caught", "cost_usd", "waiting")}
+    totals["cost_per_outcome_usd"] = totals["cost_usd"] / totals["documents_processed"] if (
+        totals["documents_processed"]) else None
+    totals["pass_rate"] = totals["completed"] / totals["runs"] if totals["runs"] else None
+    return templates.TemplateResponse(request, "admin.html", {
+        "who": _who(p), "nav": [("Portfolio", "/admin")], "active": "/admin", "rows": rows, "totals": totals,
+        "basis": {k: _weakest(rows, k) for k in ("documents_processed", "net_minutes_saved", "errors_caught",
+                                                 "cost_per_outcome_usd")},
+        "chart": _chart(weekly, {r["tenant"]: r["name"] for r in rows}), "baseline": _baseline()})
+
+
+def _weakest(rows: list[dict], figure: str) -> str:
+    """A total is only as good as its weakest part. Clients with no runs add nothing to it."""
+    kinds = {r["basis"][figure]["kind"] for r in rows if r["runs"]}
+    return next((k for k in ("assumed", "simulated", "entered") if k in kinds), "measured")
+
+
+def _chart(weekly: list[dict], names: dict[str, str], today: date | None = None) -> dict | None:
+    """Documents per finished week, stacked by client. None until there are two weeks to compare."""
+    today = today or datetime.now(UTC).date()
+    this_week = today - timedelta(days=today.weekday())
+    counts = {(r["week"], r["tenant"]): r["documents"] for r in weekly if r["week"] < this_week}
+    if not counts:
+        return None
+    first, last = min(w for w, _ in counts), max(w for w, _ in counts)
+    first = max(first, last - timedelta(weeks=CHART_WEEKS - 1))
+    weeks = [first + timedelta(weeks=n) for n in range((last - first).days // 7 + 1)]
+    if len(weeks) < 2:
+        return None
+    clients = sorted({t for w, t in counts if w >= first}, key=lambda t: -sum(
+        n for (w, c), n in counts.items() if c == t and w >= first))
+    bars = [{"week": w, "total": sum(counts.get((w, t), 0) for t in clients),
+             "parts": [counts.get((w, t), 0) for t in clients]} for w in weeks]
+    return {"clients": [names.get(t, t) for t in clients], "bars": bars, "top": max(b["total"] for b in bars)}
 
 
 @router.get("/tenant", response_class=HTMLResponse)
@@ -130,18 +178,24 @@ def tenant_page(request: Request, ap_session: str | None = Cookie(default=None))
         return RedirectResponse("/", status_code=303)
     with tenant_tx(p.tenant_id) as conn:
         rows = scoreboard(conn)
-        runs = conn.execute(
-            """SELECT id::text, agent, user_id, status, stop_reason, tokens_used, cost_usd::float, started_at, roles,
-                      extract(epoch FROM ended_at - started_at)::float AS duration_s
-                 FROM platform.runs ORDER BY started_at DESC LIMIT 20""").fetchall()
-        viewer = viewer_roles(conn, p)
-        runs = [hide_run_content(r, viewer) for r in runs]
+        runs = recent_runs(conn, viewer_roles(conn, p))
         links = _graph_links(conn, p)
+        waiting = count_waiting(conn)
     if not rows:
         raise HTTPException(404, "unknown tenant")
-    return templates.TemplateResponse(request, "tenant.html", {"who": _who(p), "row": rows[0], "runs": runs,
-                                                               "links": links, "demo": demo_mode(),
-                                                               "baseline": _baseline(p.tenant_id)})
+    return templates.TemplateResponse(request, "tenant.html", {
+        "who": _who(p), "nav": CLIENT_NAV, "active": "/tenant", "waiting": waiting, "row": rows[0], "runs": runs,
+        "links": links, "contacts": _contacts(links), "demo": demo_mode(), "baseline": _baseline(p.tenant_id)})
+
+
+def _contacts(links: list[dict], limit: int = 10) -> list[dict]:
+    """The same links as one row per contact: who, where they work, and the document that says so."""
+    found: dict[str, dict] = {}
+    for link in links:
+        if link["from_type"] == "contact":
+            found.setdefault(link["from_id"], {"name": link["from_name"]}).setdefault(
+                link["to_type"], []).append(link["to_name"])
+    return list(found.values())[:limit]
 
 
 def _baseline(tenant_id: str | None = None) -> dict | None:
@@ -176,12 +230,18 @@ def run_page(run_id: str, request: Request, ap_session: str | None = Cookie(defa
             except ReplayError as exc:
                 no_replay = str(exc)
         correction = correction_form(conn, p, run_id)
+        waiting = count_waiting(conn)
     if trail is None:  # another tenant's run looks exactly like a missing one
         raise HTTPException(404, "run not found")
     run, events = trail
     for e in events:
-        e["input_text"], e["result_text"] = _short(e["input"]), _short(e["result"])
-    return templates.TemplateResponse(request, "run.html", {"who": _who(p), "run": run, "events": events,
+        e["input_text"], e["result_text"], e["step"] = _short(e["input"]), _short(e["result"]), wording.step(e)
+    found = evidence(events)
+    return templates.TemplateResponse(request, "run.html", {"who": _who(p), "nav": CLIENT_NAV, "active": "/tenant",
+                                                            "waiting": waiting, "run": run, "events": events,
+                                                            "document": found["document"],
+                                                            "steps": sum(e["event_type"] == "model_step"
+                                                                         for e in events),
                                                             "replay": replay, "no_replay": no_replay,
                                                             "correction": correction, "demo": demo_mode()})
 
@@ -205,7 +265,7 @@ def correct_run(run_id: str, action: str = Form(...), emails: str = Form(""),
 
 
 @router.get("/reviews", response_class=HTMLResponse)
-def reviews_page(request: Request, ap_session: str | None = Cookie(default=None)):
+def reviews_page(request: Request, run: str | None = None, ap_session: str | None = Cookie(default=None)):
     p = _page_principal(ap_session)
     if p is None:
         return RedirectResponse("/login", status_code=303)
@@ -213,7 +273,14 @@ def reviews_page(request: Request, ap_session: str | None = Cookie(default=None)
         raise HTTPException(403, "platform staff do not review client runs")
     with tenant_tx(p.tenant_id) as conn:
         q = queue(conn, p)
-    return templates.TemplateResponse(request, "reviews.html", {"who": _who(p), "q": q, "demo": demo_mode()})
+        waiting = count_waiting(conn)
+        chosen = next((r for r in q["waiting"] if r["id"] == run), q["waiting"][0] if q["waiting"] else None)
+        found = {"document": None, "proposed": None}
+        if chosen and not chosen["content_hidden"]:
+            found = evidence(load_trail(conn, p, chosen["id"])[1])
+    return templates.TemplateResponse(request, "reviews.html", {
+        "who": _who(p), "nav": CLIENT_NAV, "active": "/reviews", "waiting": waiting, "q": q, "chosen": chosen,
+        "found": found, "demo": demo_mode()})
 
 
 @router.post("/reviews/{run_id}")
@@ -237,6 +304,8 @@ def review_run(run_id: str, decision: str = Form(...), note: str = Form(""),
 # ---------------------------------------------------------------------------- public demo
 
 PERSONAS = {
+    "admin": {"key": "admin", "name": "Admin", "tenant": "platform", "company": "Platform team",
+              "title": "Platform admin", "blurb": "Every company side by side. Numbers only, never their data."},
     "dana": {"key": "dana", "name": "Dana", "tenant": "northwind-hvac", "company": "Northwind HVAC Supply",
              "title": "Operations manager", "blurb": "Can run intake and write to the CRM."},
     "priya": {"key": "priya", "name": "Priya", "tenant": "brightsmile-dental", "company": "BrightSmile Dental Group",
@@ -244,8 +313,6 @@ PERSONAS = {
     "alex": {"key": "alex", "name": "Alex", "tenant": "platform", "company": "Forward-deployed engineering",
              "title": "Forward-deployed engineer", "roles": ["fde"],
              "blurb": "Onboards clients: config health, go-live checklist, evals, building blocks."},
-    "admin": {"key": "admin", "name": "Admin", "tenant": "platform", "company": "Platform team",
-              "title": "Platform admin", "blurb": "Every company side by side. Numbers only, never their data."},
 }
 
 FAKE_CONTACTS = [
@@ -376,7 +443,8 @@ def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
         clients = [client_status(conn, cfg) for cfg in _assigned_configs(conn, p.user_id)]
     for c in clients:
         c["ttfv"] = _duration(c["time_to_first_value_s"])
-    return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "clients": clients})
+    return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "nav": FDE_NAV, "active": "/fde",
+                                                          "clients": clients})
 
 
 @router.get("/fde/clients/{client_id}", response_class=HTMLResponse)
@@ -404,7 +472,7 @@ def fde_client(client_id: str, request: Request, ap_session: str | None = Cookie
     config["users"] = [{"id": u.id, "roles": u.roles} for u in cfg.users]  # no emails in the console
     status["ttfv"] = _duration(status["time_to_first_value_s"])
     return templates.TemplateResponse(request, "fde_client.html", {
-        "who": _who(p), "c": status, "evals": evals,
+        "who": _who(p), "nav": FDE_NAV, "active": "/fde", "c": status, "evals": evals,
         "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100)})
 
 
@@ -434,5 +502,5 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
             if ac.enabled:
                 agents.setdefault(a, []).append(c.id)
     return templates.TemplateResponse(request, "fde_catalog.html",
-                                      {"who": _who(p), "tools": tools, "agents": agents,
-                                       "reviews": reviews})
+                                      {"who": _who(p), "nav": FDE_NAV, "active": "/fde/catalog", "tools": tools,
+                                       "agents": agents, "reviews": reviews})

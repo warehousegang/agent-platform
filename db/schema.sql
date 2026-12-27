@@ -117,10 +117,14 @@ DROP TRIGGER IF EXISTS audit_no_update ON platform.audit_events;
 CREATE TRIGGER audit_no_update BEFORE UPDATE OR DELETE OR TRUNCATE ON platform.audit_events
   FOR EACH STATEMENT EXECUTE FUNCTION platform.audit_is_append_only();
 
+-- FAC-179 (ADR 0021): true for the public demo's invented history. Its times are made up, so no figure
+-- that includes it is ever called measured, and it never moves a client's start date (below).
+ALTER TABLE platform.runs ADD COLUMN IF NOT EXISTS sample boolean NOT NULL DEFAULT false;
+
 -- Upgrades: a client that already had runs when created_at was added gets its earliest run time,
 -- so time to first value never goes negative.
 UPDATE platform.tenants t SET created_at = r.first_run
-  FROM (SELECT tenant_id, min(started_at) AS first_run FROM platform.runs GROUP BY tenant_id) r
+  FROM (SELECT tenant_id, min(started_at) AS first_run FROM platform.runs WHERE NOT sample GROUP BY tenant_id) r
  WHERE r.tenant_id = t.id AND r.first_run < t.created_at;
 
 -- ---------------------------------------------------------------- row-level security

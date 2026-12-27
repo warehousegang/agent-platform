@@ -1,15 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Run {{ run.id[:8] }} · switchyard{% endblock %}
+{% block title %}Run {{ run.id[:8] }} · Switchyard{% endblock %}
 {% block body %}
-<p><a href="/tenant">← All runs</a></p>
-<h1>Run {{ run.id[:8] }} <span class="pill {{ run.status }}">{{ run.status }}</span></h1>
-<p class="sub">{{ run.agent }} for {{ run.user_id }} · {{ run.tokens_used }} tokens · ${{ "%.5f"|format(run.cost_usd) }}
-  {% if run.stop_reason %} · {{ run.stop_reason }}{% endif %}</p>
-{% if run.content_hidden %}
-<p class="note">This run used roles you don't have, so its inputs, results and reasons are hidden.</p>
-{% endif %}
-<table>
-  <tr><th>#</th><th>Event</th><th>Tool</th><th>Decision</th><th>Input</th><th>Result</th><th class="n">Tokens</th></tr>
+<style>
+  .story { list-style:none; margin:0; padding:0; border-top:1px solid var(--ink); }
+  .story > li { display:grid; grid-template-columns:76px minmax(0, 1fr); gap:16px; padding:18px 0; border-bottom:1px solid var(--line); }
+  .story time { font-size:14px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .story p { margin:0; color:var(--muted); overflow-wrap:anywhere; } .story details { margin-top:6px; font-size:14px; }
+  .record { display:flex; flex-wrap:wrap; gap:40px 64px; align-items:flex-start; margin-top:32px; }
+  .record > div { flex:3 1 560px; min-width:0; } .record > aside { flex:1 1 300px; min-width:0; } aside h2:not(:first-child) { margin-top:36px; }
+</style>
+<p style="margin:0 0 12px"><a href="/tenant">All runs</a></p>
+<h1>{{ document.title if document else run.agent|agent_label }} <span class="pill {{ run.status }}">{{ run.status|status_label }}</span></h1>
+<p class="sub" style="margin-bottom:0">Run {{ run.id[:8] }}, {{ run.started_at.strftime("%b %d, %H:%M") }} UTC.{% if run.stop_reason %} <span class="logged" style="display:inline-block">{{ run.stop_reason }}</span>.{% endif %}</p>
+{% if run.sample %}<p class="callout quiet" style="margin:20px 0 0">Sample history made for this demo. The checks and decisions are real. The document and the times are invented.</p>{% endif %}
+{% if run.content_hidden %}<p class="callout quiet" style="margin:20px 0 0">This run used roles you don't have, so its inputs, results and reasons are hidden.</p>{% endif %}
+<div class="record">
+<div>
+<h2>What happened</h2>
+<ol class="story">
+  {% for e in events if e.step %}
+  <li><time>{{ e.created_at.strftime("%H:%M:%S") }}</time><div>
+    <div style="display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between"><strong style="font-weight:600">{{ e.step.title }}</strong>
+      {% if e.step.outcome %}<span class="pill {{ e.step.css }}">{{ e.step.outcome }}</span>{% endif %}</div>
+    {% if e.step.text %}<p>{{ e.step.text }}</p>{% endif %}
+    {% if e.input_text or e.result_text %}<details><summary>Technical detail</summary>
+      {% if e.input_text %}<pre>{{ e.input_text }}</pre>{% endif %}{% if e.result_text %}<pre>{{ e.result_text }}</pre>{% endif %}</details>{% endif %}
+  </div></li>
+  {% endfor %}
+</ol>
+<p class="note">This record is permanent. Its rows can't be edited or deleted, even by the database owner.</p>
+<details style="margin-top:20px"><summary>Full log, {{ events|length }} events</summary>
+<div class="scroll"><table style="min-width:760px; margin-top:8px; font-size:14px">
+  <thead><tr><th>#</th><th>Event</th><th>Tool</th><th>Decision</th><th>Input</th><th>Result</th><th class="n">Tokens</th></tr></thead>
+  <tbody>
   {% for e in events %}
   <tr>
     <td class="n">{{ loop.index }}</td>
@@ -17,45 +40,55 @@
     <td>{{ e.tool or "" }}</td>
     <td>{% if e.decision %}<span class="pill {{ e.decision }}">{{ e.decision }}</span>{% endif %}
         {% if e.reason and (e.decision == "deny" or e.event_type == "model_fallback") %}<br><span class="sub">{{ e.reason }}</span>{% endif %}</td>
-    <td><pre>{{ e.input_text }}</pre></td>
-    <td><pre>{{ e.result_text }}</pre></td>
+    <td>{% if e.input_text %}<pre>{{ e.input_text }}</pre>{% endif %}</td>
+    <td>{% if e.result_text %}<pre>{{ e.result_text }}</pre>{% endif %}</td>
     <td class="n">{{ e.tokens or "" }}</td>
   </tr>
   {% endfor %}
-</table>
-<p class="note">Append-only: these rows can't be edited or deleted, even by the database owner.</p>
+  </tbody>
+</table></div>
+<p class="note">Logged status: <code>{{ run.status }}</code></p></details>
+</div>
+<aside>
+<h2>Summary</h2>
+<dl class="facts">
+  <div><dt>Started by</dt><dd>{{ run.user_id }}</dd></div>
+  <div><dt>Agent</dt><dd>{{ run.agent|agent_label }}</dd></div>
+  <div><dt>Time taken</dt><dd>{{ "—" if run.duration_s is none else "%.1f seconds"|format(run.duration_s) }}</dd></div>
+  <div><dt>Model cost</dt><dd>${{ "%.5f"|format(run.cost_usd) }}</dd></div>
+  <div><dt>Model steps</dt><dd>{{ steps }}</dd></div>
+  <div><dt>Tokens</dt><dd>{{ "{:,}".format(run.tokens_used) }}</dd></div>
+</dl>
+{% if replay or no_replay %}
+<h2>Would it end the same today?</h2>
+{% if replay %}<p class="note" style="margin:-8px 0 12px">Under the platform's rules</p>{% endif %}{% if no_replay %}<p>{{ no_replay|capitalize }}.</p>{% else %}
+<dl class="facts">
+  {% for label, r in (("As they were", replay.recorded), ("As they are today", replay.today)) %}
+  <div style="flex-wrap:wrap"><dt>{{ label }}</dt><dd><span class="pill {{ "allow" if r.same else "deny" }}">{{ "Same" if r.same else "Different" }}</span></dd>
+    {% if not r.same %}<span class="note" style="margin:0; flex-basis:100%">{% if r.step %}Step {{ r.step }}: {% endif %}{{ r.difference }}</span>{% endif %}</div>
+  {% endfor %}
+</dl>
+<p class="note">Worked out again from the log, through the same code. No model or tool is called and nothing is saved.
+  {% if replay.today.instructions_changed %}The agent's instructions have changed since, so a real model might also propose different steps today.{% endif %}
+  {% if not (replay.recorded.same and replay.today.same) %}It stops at the first difference, because what the model would have done next isn't known.{% endif %}</p>
+{% endif %}
+{% endif %}
 {% if correction %}
-<h2 style="margin-top:32px">Correct this run</h2>
-<p class="sub">Say what it should have saved, and it becomes a test: a new prompt, model or config can't pass the eval
-  gate while it still gets this wrong. It doesn't change what was saved, and it stays in your company's own data.</p>
+<h2>Correct this run</h2>
+<p style="margin:0 0 12px">Say what it should have saved, and it becomes a test every new prompt, model or config must pass.
+  It doesn't change what was saved, and it stays in your company's own data.</p>
 {% if correction.current %}<p class="note">Already a test, added by {{ correction.current.reviewer }} on
   {{ correction.current.created_at.strftime("%b %d") }}: {{ correction.current.expected|join(", ") or "nothing should have been saved" }}.</p>{% endif %}
 {% if demo %}<p class="note">The public demo is read-only, so corrections are turned off here.</p>{% else %}
 <form method="post" action="/runs/{{ run.id }}/correction">
-  <label class="sub" for="emails">Email addresses it should have saved, one per line</label>
-  <textarea id="emails" name="emails" style="min-height:72px">{{ (correction.current.expected if correction.current else correction.saved)|join("\n") }}</textarea>
-  <button name="action" value="save">Should have saved these</button>
+  <label for="emails">Email addresses it should have saved, one per line</label>
+  <textarea id="emails" name="emails">{{ (correction.current.expected if correction.current else correction.saved)|join("\n") }}</textarea>
+  <div class="actions"><button name="action" value="save">Should have saved these</button>
   <button name="action" value="nothing" class="btn-ghost">Nothing</button>
-  {% if correction.current %}<button name="action" value="withdraw" class="btn-ghost">Withdraw this test</button>{% endif %}
+  {% if correction.current %}<button name="action" value="withdraw" class="btn-ghost">Withdraw this test</button>{% endif %}</div>
 </form>
 {% endif %}
 {% endif %}
-{% if replay or no_replay %}
-<h2 style="margin-top:32px">Replay</h2>
-<p class="sub">Works the run out again from its log, through the same code. No model or tool is called and nothing is saved.</p>
-{% if no_replay %}<p class="note">{{ no_replay|capitalize }}.</p>{% else %}
-<table>
-  <tr><th>Rules</th><th>Result</th><th>First difference</th></tr>
-  {% for label, r in (("As they were", replay.recorded), ("As they are today", replay.today)) %}
-  <tr>
-    <td>{{ label }}</td>
-    <td><span class="pill {{ "allow" if r.same else "deny" }}">{{ "same" if r.same else "different" }}</span></td>
-    <td>{% if r.same %}None. {{ r.steps }} steps, ends {{ r.status }}.{% else %}{% if r.step %}Step {{ r.step }}: {% endif %}{{ r.difference }}{% endif %}</td>
-  </tr>
-  {% endfor %}
-</table>
-<p class="note">{% if replay.today.instructions_changed %}The agent's instructions have changed since, so a real model might also propose different steps today. {% endif %}A replay
-  stops at the first difference, because what the model would have done next isn't known.</p>
-{% endif %}
-{% endif %}
+</aside>
+</div>
 {% endblock %}

@@ -68,8 +68,10 @@ def prepare() -> None:
     check_runtime_role(os.environ["DATABASE_URL"])
     if demo_mode():
         from .demo import seed_demo
+        from .sample_history import add_sample_history
 
         seed_demo()
+        add_sample_history()
 
 
 def main() -> int:

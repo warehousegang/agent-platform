@@ -2,7 +2,7 @@
 
 **Live:** https://agent-platform-production-1beb33a4.up.railway.app/
 
-![switchyard](docs/img/landing.png)
+![The demo's front page, with a seat for each kind of user](docs/img/landing.png)
 
 switchyard is a small multi-tenant platform for running governed AI agents inside many client companies from
 one control plane. Each client is isolated. Every tool call gets a policy decision made in code,
@@ -12,9 +12,13 @@ what each client got out of it.
 It's deliberately small. The goal is to make the hard parts real, end to end: tenancy,
 permissions, audit, write gates and cost limits. Everything else is left for later.
 
-![Every client side by side](docs/img/admin.png)
+![The portfolio: totals, every company side by side, and documents handled each week](docs/img/admin.png)
 
-A run's audit trail, showing a blocked attempt to read another client's document:
+The companies are fictional. Most of the runs in the demo are sample history: invented documents put through the
+real loop, policy and checks, with invented times. The pages label every figure built on them
+([ADR 0021](docs/adr/0021-reporting-pages-and-sample-history.md)).
+
+A run's record, showing a blocked attempt to act for another client:
 
 ![Audit trail of a blocked cross-tenant attempt](docs/img/run.png)
 
@@ -48,7 +52,6 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A budget stops a runaway agent mid-run | `test_budget_stops_a_runaway_agent` |
 | Adding a client is configuration only, no code | `test_new_tenant_is_configuration_only` |
 | The audit log is append-only, even for the schema owner | `test_audit_is_append_only_even_for_owner` |
-
 | A rerun of the same document never inflates the value scoreboard | `test_rerunning_the_same_document_counts_once` |
 | Hours saved are net of review time, and every figure says whether it's measured, entered, assumed or simulated | `tests/test_value.py`, [ADR 0012](docs/adr/0012-value-scoreboard.md) |
 | The by-hand baseline is timed, not guessed: a person and the agent do the same documents under the same rules and scorer | `tests/test_baseline.py`, [ADR 0013](docs/adr/0013-measured-baseline.md) |
@@ -59,6 +62,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
+| The demo's sample history goes through the real checks, replays the same, and is never called measured | `tests/test_sample_history.py`, [ADR 0021](docs/adr/0021-reporting-pages-and-sample-history.md) |
 | Pages enforce the same isolation: another client's run is a 404, admins see no audit trails | `tests/test_pages.py` |
 | Every tool and connector, including new ones, is attacked with another client's data automatically | `tests/test_tool_contracts.py` |
 | An unsafe tool (extra args, identity fields, a write without a validator) can't even load | `test_registry_refuses_unsafe_tools` |
@@ -134,8 +138,9 @@ python -m agentplatform.tokens --admin            # paste into /login to see eve
 python -m agentplatform.tokens dana northwind-hvac  # or sign in as one client's user
 ```
 
-Pages: `/admin` (every client side by side, numbers only), `/tenant` (one client's last 20
-runs), `/reviews` (flagged runs waiting for a decision, [ADR 0011](docs/adr/0011-review-queue.md)) and `/runs/<id>` (a run's full audit trail). Sign-in keeps the token in an HttpOnly cookie,
+Pages: `/admin` (the portfolio: every client side by side, numbers only), `/tenant` (one client's results and last
+20 runs), `/reviews` (each flagged run's source document beside what the agent proposed,
+[ADR 0011](docs/adr/0011-review-queue.md)) and `/runs/<id>` (what a run did, in sentences, with the full log below). Sign-in keeps the token in an HttpOnly cookie,
 never in a URL. Client pages read through row-level security, so another client's run is a 404.
 
 ### With a real model
@@ -210,8 +215,8 @@ in-process fake IdP (`tests/test_sso.py`); off in `DEMO_MODE`. See
 
 `DEMO_MODE=1` turns on the public landing page, with one-click sign-in as a fictional client user or the
 platform admin, and a capped "Run the intake agent" button. Demo runs always use the offline
-model (no AI spend), and the JSON API's tenant routes are closed. See
-[ADR 0005](docs/adr/0005-public-demo-on-railway.md).
+model (no AI spend), and the JSON API's tenant routes are closed. The first start adds eight weeks of labeled sample
+history, which takes a few seconds. See [ADR 0005](docs/adr/0005-public-demo-on-railway.md).
 
 1. New Railway project → Deploy from GitHub → this repo. It builds from the `Dockerfile`.
 2. Add a PostgreSQL database to the project.

@@ -16,6 +16,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Protocol
 
+from .config import BEDROCK_MODEL
+from .settings import demo_mode
+
 
 @dataclass
 class ToolCall:
@@ -156,6 +159,8 @@ class AnthropicModel:
 
     Credentials come from the SDK's normal lookup: an ``ant auth login`` sign-in on a developer
     machine, workload identity in CI, or ``ANTHROPIC_API_KEY``. No key is read or stored here.
+
+    A Bedrock model id goes to Amazon Bedrock instead, signed with the AWS role this runs as (ADR 0024).
     """
 
     def __init__(self, name: str, max_output_tokens: int = 1024, client=None, give_up_quickly: bool = False):
@@ -165,8 +170,8 @@ class AnthropicModel:
             import anthropic
 
             # With a fallback waiting, a provider that hangs mustn't use up the run's time limit.
-            client = anthropic.Anthropic(**({"max_retries": 1, "timeout": 10.0} if give_up_quickly
-                                            else {"max_retries": 2}))
+            make = anthropic.AnthropicBedrock if BEDROCK_MODEL.fullmatch(name) else anthropic.Anthropic
+            client = make(**({"max_retries": 1, "timeout": 10.0} if give_up_quickly else {"max_retries": 2}))
         self.client = client
 
     def step(self, messages: list[dict], tools: list[dict]) -> ModelStep:
@@ -190,6 +195,6 @@ class AnthropicModel:
 
 def build_model(cfg) -> Model:
     """Pick the model from tenant config. Switching models is a YAML change."""
-    if cfg.provider == "anthropic":
+    if cfg.provider in {"anthropic", "bedrock"} and not demo_mode():  # the public demo never spends on a model
         return AnthropicModel(cfg.name, cfg.max_output_tokens, give_up_quickly=cfg.fallback is not None)
     return OfflineIntakeModel()

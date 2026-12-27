@@ -25,6 +25,17 @@ variable "workers" {
   default     = 0
 }
 
+variable "bedrock_models" {
+  description = "Claude models the agents may use on Amazon Bedrock, by inference profile. Empty means none."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for m in var.bedrock_models : can(regex("^(us|global)\\.anthropic\\.claude-[a-z0-9.:-]+$", m))])
+    error_message = "Name each model in full, such as us.anthropic.claude-haiku-5-5. Wildcards aren't allowed."
+  }
+}
+
 variable "secrets_version" {
   description = "Raise by one to replace every password and the signing secret. Signs everyone out."
   type        = number

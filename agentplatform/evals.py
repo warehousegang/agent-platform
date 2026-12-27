@@ -354,7 +354,8 @@ def markdown_summary(summary: dict, gate: tuple[bool, list[str]] | None) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-k", type=int, default=5, help="trials per model scenario (default 5)")
-    parser.add_argument("--model", default=None, help="a Claude model name; omit for the offline model")
+    parser.add_argument("--model", default=None,
+                        help="a Claude model name, or a Bedrock model id to use AWS; omit for the offline model")
     parser.add_argument("--tenant", action="append", help="only these clients (repeatable)")
     parser.add_argument("--out", default="eval-results.json")
     parser.add_argument("--gate", action="store_true",

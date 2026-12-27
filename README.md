@@ -63,6 +63,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | A client added from the site passes the eval gate first, and never replaces an existing one | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
 | Staff see where every document they may read stands, and one they may not read looks like it doesn't exist | `tests/test_documents_page.py`, [ADR 0022](docs/adr/0022-clients-and-documents-from-the-site.md) |
 | A document waiting in the queue is run once, as its sender and with no more than their roles, even if its note comes twice or its worker dies | `tests/test_queue_worker.py`, [ADR 0023](docs/adr/0023-queue-and-workers.md) |
+| Claude through Bedrock passes the same checks, uses the AWS role and not a key, and is budgeted at Bedrock's price | `tests/test_bedrock.py`, [ADR 0024](docs/adr/0024-claude-through-bedrock.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -158,6 +159,10 @@ change. To try it on the demo:
 ant auth login                                    # sign in once; no API key to store
 python -m agentplatform.demo --live claude-haiku-5-5
 ```
+
+On AWS, `provider: bedrock` and `name: us.anthropic.claude-haiku-5-5` use Claude through Amazon Bedrock, signed with the
+app's AWS role, so there's no key at all ([ADR 0024](docs/adr/0024-claude-through-bedrock.md)). In demo mode every client
+runs on the offline model, whatever its file says.
 
 Add `fallback: rules` under `model:` and fixed rules finish an intake run when the provider is down. They save
 only from plainly labeled forms and always send the run to review ([ADR 0018](docs/adr/0018-model-fallback.md)).
@@ -323,6 +328,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 * **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
+* **Claude on the real Bedrock.** Built and tested against a stand-in; no call to AWS yet
+  ([ADR 0024](docs/adr/0024-claude-through-bedrock.md)).
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

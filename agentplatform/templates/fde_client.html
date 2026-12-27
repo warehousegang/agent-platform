@@ -27,5 +27,6 @@
   {% else %}<tr><td colspan="8" class="sub">No eval runs yet. Run: agentplatform client eval {{ c.tenant }}</td></tr>{% endfor %}
 </table>
 <h2 style="margin-top:40px">Config (from the control plane)</h2>
+<p class="note" style="margin:-6px 0 12px">Added from this console? Put this in <code>tenants/{{ c.tenant }}.yaml</code>, with each person's email, so every release is tested against it.</p>
 <pre style="max-width:none">{{ config_yaml }}</pre>
 {% endblock %}

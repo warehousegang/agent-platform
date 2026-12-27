@@ -31,6 +31,10 @@ ingest:
   run_as: intake-bot
 ```
 
+You can also add a client at `/fde/new-client`. It uses the same template, runs the checks and the eval gate, and only
+then puts the client in use. Copy the config it shows you into `tenants/`, or later releases aren't tested against it
+([ADR 0022](adr/0022-clients-and-documents-from-the-site.md)).
+
 ## 2. Check and sync
 
 ```bash

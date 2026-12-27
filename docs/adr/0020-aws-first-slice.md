@@ -1,6 +1,6 @@
 # 20. The public demo on AWS, as Terraform
 
-**Status:** accepted for the code. Nothing has been created in AWS.
+**Status:** accepted. First created in AWS on 2026-12-26.
 
 ## Context
 The demo runs on Railway (ADR 0005). A client would expect this platform inside AWS, so we want the same image running
@@ -34,6 +34,8 @@ there, for a small monthly bill, without changing Railway or loosening any guara
 * The visitor cap and the daily cap are still in memory, so they'd have to move before a second copy.
 * Deleting everything is one command, and it deletes the database too. That's right for invented data only.
 * **Not built:** SQS, sign-in through a real identity provider, separate AWS accounts, email intake, a firewall (WAF).
-* **Not verified:** the Terraform tests run against a stand-in for AWS, so they prove what we ask for, not that AWS
-  accepts it. The first real apply is the test of that. The RDS behaviour was tested on Postgres 16 with a login that
-  has the same limits as an RDS master user, not on RDS.
+* **Checked on real AWS:** the first apply made all 51 resources, and the app started on Fargate against RDS. It only
+  starts if `app_runtime` can't bypass row-level security there and the database's certificate checks out.
+* **Checked only elsewhere:** the network rules, by Terraform tests against a stand-in for AWS. The isolation tests ran
+  on Postgres 16 with an owner limited like an RDS master user, not on RDS. The alarms, a rollback, replacing the
+  passwords and deleting everything haven't been tried. The cost is still an estimate, not a bill.

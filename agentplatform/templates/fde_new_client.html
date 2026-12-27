@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Add a client · Switchyard{% endblock %}
+{% block body %}
+<h1>Add a client</h1>
+<p class="sub">Say who they are and what the agent should do. Their setup is checked and tested first, and it's only used if every check passes.</p>
+{% if demo %}<p class="callout quiet">The public demo is read-only, so adding a client is turned off here.</p>{% endif %}
+{% if problems %}<div class="callout" role="alert"><div><strong>Not added yet.</strong><ul style="margin:8px 0 0; padding-left:20px">
+  {% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div></div>{% endif %}
+<form method="post" action="/fde/new-client" style="max-width:760px"><fieldset{% if demo %} disabled{% endif %} style="border:0; padding:0; margin:0; display:grid; gap:24px">
+  <div><label for="name">Company name</label><input id="name" name="name" required maxlength="100" value="{{ typed.name }}"></div>
+  <div><label for="client_id">Company ID</label><input id="client_id" name="client_id" maxlength="63" value="{{ typed.client_id }}" placeholder="Made from the name if you leave it blank" spellcheck="false">
+    <p class="note" style="margin-top:6px">Staff type this to sign in. It can't be changed later.</p></div>
+  <div><label for="documents">What are their documents, and what should be saved?</label>
+    <textarea id="documents" name="documents" required maxlength="500" placeholder="Documents are dealer applications. Save the dealer's primary contact.">{{ typed.documents }}</textarea></div>
+  <div class="two" style="gap:24px">
+    <div><label for="managers">Managers' email addresses</label><textarea id="managers" name="managers" required spellcheck="false">{{ typed.managers }}</textarea>
+      <p class="note" style="margin-top:6px">One per line. They add documents, run the agent and review flagged work.</p></div>
+    <div><label for="staff">Staff email addresses</label><textarea id="staff" name="staff" required spellcheck="false">{{ typed.staff }}</textarea>
+      <p class="note" style="margin-top:6px">One per line. They can read and search, but not change anything.</p></div>
+  </div>
+  <div class="actions" style="margin:0"><button type="submit">Test and add this client</button>
+    <span class="note" style="margin:0">The tests take a little while. Don't close the page.</span></div>
+</fieldset></form>
+{% endblock %}

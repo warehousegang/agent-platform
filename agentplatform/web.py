@@ -16,6 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -23,6 +24,7 @@ from . import wording
 from .corrections import correct
 from .corrections import form as correction_form
 from .db import control_plane_tx, tenant_tx
+from .documents import GROUPS, RUNNABLE, STATES, find_document, list_documents, runs_of
 from .identity import AuthError, Principal, issue_user_token, verify_user_token
 from .models import OfflineIntakeModel
 from .replay import ReplayError, replay_run
@@ -39,9 +41,10 @@ templates.env.globals.update(demo_mode=demo_mode)
 templates.env.filters.update(
     status_label=lambda v: wording.label(v, wording.STATUS), basis_label=lambda v: wording.label(v, wording.BASIS),
     agent_label=lambda v: wording.label(v, wording.AGENTS), reasons=wording.reasons)
-CLIENT_NAV = [("Overview", "/tenant"), ("Review", "/reviews")]
-FDE_NAV = [("My clients", "/fde"), ("Building blocks", "/fde/catalog")]
+CLIENT_NAV = [("Overview", "/tenant"), ("Documents", "/documents"), ("Review", "/reviews")]
+FDE_NAV = [("My clients", "/fde"), ("Add a client", "/fde/new-client"), ("Building blocks", "/fde/catalog")]
 CHART_WEEKS = 8
+MAX_FORM_BYTES = 1_100_000  # one uploaded file and the fields around it
 
 
 def _page_principal(token: str | None) -> Principal | None:
@@ -301,6 +304,111 @@ def review_run(run_id: str, decision: str = Form(...), note: str = Form(""),
     return RedirectResponse("/reviews", status_code=303)
 
 
+# ---------------------------------------------------------------------------- documents (ADR 0022)
+
+
+def _client_user(ap_session: str | None) -> Principal | RedirectResponse:
+    p = _page_principal(ap_session)
+    if p is None:
+        return RedirectResponse("/login", status_code=303)
+    if p.is_platform_staff:
+        raise HTTPException(403, "platform staff do not read client documents")
+    return p
+
+
+@router.get("/documents", response_class=HTMLResponse)
+def documents_page(request: Request, show: str = "", page: int = 1, ap_session: str | None = Cookie(default=None)):
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    show = show if show in dict(GROUPS) else ""
+    with tenant_tx(p.tenant_id) as conn:
+        roles = conn.execute("SELECT config->'roles' AS r FROM platform.tenants").fetchone()["r"]
+        viewer = viewer_roles(conn, p)
+        found = list_documents(conn, viewer, show, min(max(page, 1), 10_000))
+        waiting = count_waiting(conn)
+    readers = roles.get("read_document") or []
+    return templates.TemplateResponse(request, "documents.html", {
+        "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", "waiting": waiting, "found": found, "show": show,
+        "page": page, "groups": GROUPS, "states": STATES, "demo": demo_mode(), "readers": readers, "mine": viewer,
+        "may_add": bool(viewer & set(roles.get("ingest_documents") or []))})
+
+
+@router.post("/documents")
+async def add_document(request: Request, ap_session: str | None = Cookie(default=None)):
+    from .ingest import upload
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    # Checked before the body is read, so nobody can fill the disk with a file this will refuse.
+    length = request.headers.get("content-length", "")
+    if not length.isdecimal() or int(length) > MAX_FORM_BYTES:
+        raise HTTPException(413, "the file is over 1 MB")
+    async with request.form(max_files=1, max_fields=60) as form:
+        title, body = str(form.get("title") or ""), str(form.get("body") or "")
+        file, roles = form.get("file"), [str(r) for r in form.getlist("roles")]
+        raw = await file.read() if getattr(file, "filename", "") else b""
+        if raw:
+            if body.strip():
+                raise HTTPException(422, "choose a file or paste the text, not both")
+            name, body = _read_file(file.filename, raw)
+            title = title.strip() or name
+    document = await run_in_threadpool(upload, p, title, body, roles)
+    return RedirectResponse(f"/documents/{document}", status_code=303)
+
+
+def _read_file(filename: str, raw: bytes) -> tuple[str, str]:
+    """A title and the text of an uploaded file: plain text, or a saved email."""
+    from .ingest import parse
+
+    if filename.lower().endswith(".eml"):
+        m = parse("message/rfc822", raw)
+        return m.title, m.body
+    try:
+        text = raw.decode("utf-8-sig")
+        if raw.startswith(b"%PDF") or "\x00" in text:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(415, "only plain text and saved emails (.eml) can be read so far; "
+                                 "for a PDF or Word file, paste its text") from None
+    return Path(filename.replace("\\", "/")).stem[:200], text
+
+
+@router.get("/documents/{document_id}", response_class=HTMLResponse)
+def document_page(document_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    with tenant_tx(p.tenant_id) as conn:
+        roles = conn.execute("SELECT config->'roles' AS r FROM platform.tenants").fetchone()["r"]
+        viewer = viewer_roles(conn, p)
+        doc = find_document(conn, viewer, document_id)
+        runs = runs_of(conn, viewer, doc["id"]) if doc else []
+        waiting = count_waiting(conn)
+    if doc is None:  # one you may not read, another client's and a missing one all look the same
+        raise HTTPException(404, "document not found")
+    may_run = doc["state"] in RUNNABLE and bool(viewer & set(roles.get("ingest_documents") or []))
+    return templates.TemplateResponse(request, "document.html", {
+        "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", "waiting": waiting, "d": doc, "runs": runs,
+        "states": STATES, "may_run": may_run and not demo_mode()})
+
+
+@router.post("/documents/{document_id}/run")
+def run_document(document_id: str, ap_session: str | None = Cookie(default=None)):
+    from .ingest import process_again
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    process_again(p, document_id)
+    return RedirectResponse(f"/documents/{document_id}", status_code=303)
+
+
 # ---------------------------------------------------------------------------- public demo
 
 PERSONAS = {
@@ -445,6 +553,39 @@ def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
         c["ttfv"] = _duration(c["time_to_first_value_s"])
     return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "nav": FDE_NAV, "active": "/fde",
                                                           "clients": clients})
+
+
+@router.get("/fde/new-client", response_class=HTMLResponse)
+def new_client_form(request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    return _new_client_page(request, p, {}, [])
+
+
+def _new_client_page(request: Request, p: Principal, typed: dict, problems: list[str]):
+    return templates.TemplateResponse(request, "fde_new_client.html", {
+        "who": _who(p), "nav": FDE_NAV, "active": "/fde/new-client", "typed": typed, "problems": problems,
+        "demo": demo_mode()}, status_code=422 if problems else 200)
+
+
+@router.post("/fde/new-client", response_class=HTMLResponse)
+def add_new_client(request: Request, name: str = Form(""), client_id: str = Form(""), managers: str = Form(""),
+                   staff: str = Form(""), documents: str = Form(""), ap_session: str | None = Cookie(default=None)):
+    from .onboarding import Refused, add_client, new_client
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    typed = {"name": name, "client_id": client_id, "managers": managers, "staff": staff, "documents": documents}
+    try:
+        cfg = new_client(**typed, fde=p.user_id)
+        add_client(cfg, by=p.user_id)
+    except Refused as exc:
+        return _new_client_page(request, p, typed, exc.problems)
+    return RedirectResponse(f"/fde/clients/{cfg.id}", status_code=303)
 
 
 @router.get("/fde/clients/{client_id}", response_class=HTMLResponse)

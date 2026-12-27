@@ -25,7 +25,8 @@
   <tr><td colspan="6" class="sub">You're not assigned to any clients yet.</td></tr>
   {% endfor %}
 </table>
-<h2 style="margin-top:40px">Onboard a client</h2>
+<p class="actions" style="margin-top:28px"><a class="btn" href="/fde/new-client">Add a client</a></p>
+<h2 style="margin-top:40px">Or work from the command line</h2>
 <pre style="max-width:none">agentplatform client new acme-corp --name "Acme Corp" --fde {{ who.split(" · ")[0] }}
 agentplatform client check acme-corp     # every problem comes with its fix
 agentplatform client sync acme-corp      # push config to the control plane

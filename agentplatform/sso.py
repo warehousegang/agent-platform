@@ -44,7 +44,7 @@ from psycopg.types.json import Jsonb
 from .config import SSOConfig, TenantConfig, check_provider_url
 from .db import control_plane_tx
 from .identity import issue_user_token
-from .settings import demo_mode
+from .settings import demo_mode, secure_cookies
 
 log = logging.getLogger(__name__)
 router = APIRouter(include_in_schema=False)
@@ -378,7 +378,7 @@ def sso_login(tenant_id: str, request: Request):
     sep = "&" if urllib.parse.urlsplit(provider.authorization_endpoint).query else "?"
     resp = RedirectResponse(provider.authorization_endpoint + sep + params, status_code=303)
     resp.set_cookie(BROWSER_COOKIE, browser, httponly=True, samesite="lax", path="/sso",
-                    secure=request.url.scheme == "https", max_age=FLOW_TTL_SECONDS)
+                    secure=secure_cookies(request.url.scheme), max_age=FLOW_TTL_SECONDS)
     return resp
 
 
@@ -420,7 +420,7 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
     _audit_sign_in(tenant_id, user_id, True, "signed in through the client's identity provider", roles)
     resp = RedirectResponse("/", status_code=303)
     resp.set_cookie(COOKIE, issue_user_token(user_id, tenant_id, roles, ttl=SESSION_TTL_SECONDS),
-                    httponly=True, samesite="lax", secure=request.url.scheme == "https",
+                    httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=SESSION_TTL_SECONDS)
     resp.delete_cookie(BROWSER_COOKIE, path="/sso")
     return resp

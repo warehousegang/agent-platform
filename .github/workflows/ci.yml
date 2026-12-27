@@ -34,6 +34,20 @@ jobs:
         run: |
           psql -c "CREATE DATABASE agentplatform_evals"
           python -m agentplatform.evals --gate -k 3
+  terraform:   # the AWS setup, against a stand-in for AWS: no account, nothing created (ADR 0020)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
   guarantees:   # break each guarantee on purpose; a test has to notice (ADR 0017)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

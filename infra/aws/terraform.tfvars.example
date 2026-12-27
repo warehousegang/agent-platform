@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars, which git ignores.
+aws_account_id = "000000000000"
+alert_email    = "you@example.com"
+image_tag      = "" # set after the first image is pushed

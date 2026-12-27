@@ -8,3 +8,8 @@ eval-results.json
 *.egg-info/
 build/
 .baseline/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan

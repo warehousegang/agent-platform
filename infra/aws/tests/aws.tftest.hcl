@@ -1,0 +1,138 @@
+# Runs the whole configuration against a stand-in for AWS: no account, no network, nothing created.
+# That proves what the code asks for. It can't prove that AWS accepts it.
+
+mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = { names = ["zone-a", "zone-b", "zone-c"] }
+  }
+  mock_data "aws_ec2_managed_prefix_list" {
+    defaults = { id = "pl-cloudfront" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/mock" }
+  }
+  mock_resource "aws_lb" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/mock/1" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/mock/1" }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:us-east-1:123456789012:task-definition/mock:1" }
+  }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-east-1:123456789012:mock" }
+  }
+  mock_resource "aws_cloudfront_distribution" {
+    defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
+  }
+  mock_ephemeral "aws_secretsmanager_secret_version" {
+    defaults = { secret_string = "not-a-real-password" }
+  }
+}
+
+variables {
+  aws_account_id = "123456789012"
+  alert_email    = "alerts@example.com"
+  image_tag      = "abc123"
+}
+
+run "network" {
+  assert {
+    condition = (
+      aws_lb.main.internal
+      && length(setintersection(aws_lb.main.subnets, aws_subnet.public[*].id)) == 0
+      && aws_vpc_security_group_ingress_rule.load_balancer_from_cloudfront.prefix_list_id == "pl-cloudfront"
+      && aws_vpc_security_group_ingress_rule.load_balancer_from_cloudfront.cidr_ipv4 == null
+    )
+    error_message = "Only CloudFront may reach the load balancer."
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.app_from_load_balancer.referenced_security_group_id == aws_security_group.load_balancer.id
+      && aws_vpc_security_group_ingress_rule.app_from_load_balancer.cidr_ipv4 == null
+    )
+    error_message = "Only the load balancer may reach the app."
+  }
+
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.database_from_app.referenced_security_group_id == aws_security_group.app.id
+      && aws_vpc_security_group_ingress_rule.database_from_app.cidr_ipv4 == null
+      && aws_db_instance.main.publicly_accessible == false
+    )
+    error_message = "Only the app may reach the database."
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.main.default_cache_behavior[0].viewer_protocol_policy == "redirect-to-https"
+    error_message = "Visitors must be moved to HTTPS."
+  }
+}
+
+run "app" {
+  assert {
+    condition = contains(
+      jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment, { name = "DEMO_MODE", value = "1" }
+    )
+    error_message = "The public site must run in demo mode."
+  }
+
+  assert {
+    condition = (
+      toset([for s in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets : s.name])
+      == toset(["PGPASSWORD", "APP_RUNTIME_PASSWORD", "PLATFORM_SIGNING_SECRET"])
+      && length([
+        for e in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment : e.name
+        if can(regex("PASSWORD|SIGNING_SECRET", e.name)) || can(regex("://[^@/]*:[^@/]*@", e.value))
+      ]) == 0
+    )
+    error_message = "Passwords must come from Secrets Manager, not from the task definition."
+  }
+
+  assert {
+    condition     = strcontains(aws_ecs_task_definition.app.container_definitions, "sslmode=verify-full")
+    error_message = "The app must check the database's certificate."
+  }
+
+  assert {
+    condition = (
+      aws_db_instance.main.password == null
+      && alltrue([for v in aws_secretsmanager_secret_version.app : v.secret_string == null])
+    )
+    error_message = "Passwords must be write-only, or they end up in the Terraform state."
+  }
+
+  assert {
+    condition     = aws_ecs_task_definition.app.task_role_arn == null
+    error_message = "The app itself needs no AWS permissions."
+  }
+}
+
+run "nothing_runs_without_an_image" {
+  variables {
+    image_tag = ""
+  }
+
+  assert {
+    condition     = aws_ecs_service.app.desired_count == 0 && !contains(keys(aws_cloudwatch_metric_alarm.app), "app-down")
+    error_message = "The first apply must not start an app that has no image."
+  }
+}
+
+run "cost" {
+  assert {
+    condition     = aws_budgets_budget.monthly.limit_amount == "75" && length(aws_budgets_budget.monthly.notification) == 2
+    error_message = "There must be a budget with two warnings."
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.app.desired_count == 1
+      && aws_db_instance.main.multi_az == false
+      && aws_db_instance.main.instance_class == "db.t4g.micro"
+    )
+    error_message = "This slice is one small copy of each thing."
+  }
+}

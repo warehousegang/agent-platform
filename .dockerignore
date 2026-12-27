@@ -7,3 +7,4 @@ docs
 tests
 eval-results.json
 .baseline
+infra

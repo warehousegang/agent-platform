@@ -82,6 +82,8 @@
   .box { border:1px solid var(--line); border-radius:4px; padding:18px 20px; min-height:170px; }
   .box.doc { background:var(--tint); white-space:pre-line; line-height:1.75; overflow-wrap:anywhere; }
   .lab { font-size:13px; font-weight:600; color:var(--muted); }
+  dl.plain { margin:12px 0; display:grid; grid-template-columns:minmax(140px, max-content) 1fr; gap:6px 24px; overflow-wrap:anywhere; }
+  dl.plain dt { color:var(--muted); } dl.plain dd { margin:0; }
   dl.facts { margin:0; border-top:1px solid var(--ink); }
   dl.facts div { display:flex; justify-content:space-between; gap:16px; padding:10px 0; border-bottom:1px solid var(--line); }
   dl.facts dt { color:var(--muted); } dl.facts dd { margin:0; text-align:right; font-weight:500; font-variant-numeric:tabular-nums; }

@@ -405,7 +405,7 @@ def complete_sign_in(code: str, flow: Flow) -> tuple[str, str, list[str]]:
     return user["id"], owner.id, sorted(roles)
 
 
-def _callback_url(request: Request) -> str:
+def callback_url(request: Request) -> str:
     base = os.environ.get("PLATFORM_PUBLIC_URL", "").rstrip("/")
     return f"{base}/sso/callback" if base else str(request.url_for("sso_callback"))
 
@@ -444,7 +444,7 @@ def sso_login(tenant_id: str, request: Request):
     except SSOUnavailable as exc:
         log.warning("sso login unavailable for %s: %s", tenant_id, exc)
         raise HTTPException(503, "sign-in through your identity provider isn't available right now") from exc
-    state, browser, flow = _start_flow(cfg.id, _callback_url(request))
+    state, browser, flow = _start_flow(cfg.id, callback_url(request))
     scopes = [*cfg.sso.scopes, *(["groups"] if provider.offers_groups and "groups" not in cfg.sso.scopes else [])]
     params = urllib.parse.urlencode({
         "response_type": "code", "client_id": cfg.sso.client_id, "redirect_uri": flow.redirect_uri,

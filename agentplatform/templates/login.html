@@ -15,6 +15,12 @@
   <button type="submit" style="width:100%; justify-content:center; margin-top:20px">Sign in with your identity provider</button>
 </form>
 {% elif error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+{% if passkeys %}
+<p style="margin:28px 0 10px">Were you sent a link to set up a passkey? Use the passkey you made.</p>
+<button type="button" data-passkey="sign-in" class="btn-ghost" style="width:100%; justify-content:center">Sign in with a passkey</button>
+<p class="err" data-passkey-note role="status"></p>
+<script src="/static/passkey.js" defer></script>
+{% endif %}
 {% if staff %}
 <p style="margin:28px 0 0; padding-top:20px; border-top:1px solid var(--line)">Work at Switchyard?
   <a href="/sso/platform/login">Use the staff sign-in</a></p>

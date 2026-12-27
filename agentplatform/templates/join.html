@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Set up your sign-in · Switchyard{% endblock %}
+{% block body %}
+<h1>Set up your sign-in</h1>
+<p class="sub" data-who aria-live="polite">Checking your link…</p>
+<p style="max-width:560px">You'll sign in with your fingerprint, your face or your device's PIN. There's no password to remember.</p>
+<div class="actions"><button type="button" data-passkey="new" hidden>Create my passkey</button></div>
+<p class="err" data-passkey-note role="alert"></p>
+<noscript><p class="err">This page needs JavaScript.</p></noscript>
+<script src="/static/passkey.js" defer></script>
+{% endblock %}

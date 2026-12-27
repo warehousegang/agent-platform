@@ -102,7 +102,8 @@ def sign_in_ways() -> dict:
     from .sso import any_tenant_has_sso
     from .staff import staff
 
-    return {"sso": not demo_mode() and any_tenant_has_sso(), "staff": not demo_mode() and staff() is not None}
+    return {"passkeys": not demo_mode(), "sso": not demo_mode() and any_tenant_has_sso(),
+            "staff": not demo_mode() and staff() is not None}
 
 
 @router.post("/login", response_class=HTMLResponse)
@@ -185,6 +186,52 @@ def decide_sign_in(request_id: int, request: Request, decision: str = Form(...),
     except Refused as exc:
         return _admin_page(request, p, exc.problems)
     return RedirectResponse("/admin", status_code=303)
+
+
+@router.get("/admin/people/{client_id}", response_class=HTMLResponse)
+def people_page(client_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _admin(ap_session)
+    return p if isinstance(p, RedirectResponse) else _people_page(request, p, client_id)
+
+
+@router.post("/admin/people/{client_id}/{user_id}", response_class=HTMLResponse)
+def change_sign_in(client_id: str, user_id: str, request: Request, action: str = Form(...),
+                   ap_session: str | None = Cookie(default=None)):
+    """Make one person's sign-in link, or end their link and passkey (ADR 0029)."""
+    from . import passkeys
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    if action not in {"link", "stop"}:
+        raise HTTPException(400, "action must be link or stop")
+    who = _admin(ap_session)
+    if isinstance(who, RedirectResponse):
+        return who
+    try:
+        if action == "stop":
+            passkeys.stop(client_id, user_id, by=who.user_id)
+            return RedirectResponse(f"/admin/people/{client_id}", status_code=303)
+        token = passkeys.invite(client_id, user_id, by=who.user_id)
+    except passkeys.PasskeyError as exc:
+        return _people_page(request, who, client_id, problem=str(exc))
+    return _people_page(request, who, client_id, link=f"{passkeys.origin(request)}/join#{token}", link_for=user_id)
+
+
+def _people_page(request: Request, p: Principal, client_id: str, problem: str = "", link: str = "",
+                 link_for: str = ""):
+    from . import passkeys
+
+    with control_plane_tx() as conn:
+        client = conn.execute("""SELECT name, config->'sso'->>'issuer' AS sso FROM platform.tenants
+                                  WHERE id = %s AND coalesce(config->>'kind', 'client') = 'client'""",
+                              (client_id,)).fetchone()
+        if client is None:
+            raise HTTPException(404, "client not found")
+        listed = passkeys.people(conn, client_id)
+    return templates.TemplateResponse(request, "people.html", {
+        "who": _who(p), "nav": _staff_nav(p), "active": "/admin", "tenant": client_id, "name": client["name"],
+        "sso": client["sso"], "people": listed, "problem": problem, "link": link, "link_for": link_for,
+        "days": passkeys.LINK_DAYS}, status_code=409 if problem else 200, headers={"Cache-Control": "no-store"})
 
 
 def _weakest(rows: list[dict], figure: str) -> str:

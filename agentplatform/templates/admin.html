@@ -13,7 +13,8 @@
 <div class="callout"><div style="flex:1 1 480px; min-width:0">
   <strong>Connect sign-in for {{ r.name }}?</strong>
   <p style="margin:6px 0">Asked for by {{ "you" if r.requested_by == me else r.requested_by }} on {{ r.requested_at.strftime("%b %d at %H:%M UTC") }}.
-    Whoever runs this provider can sign in as {{ r.name }}'s staff and see its documents, so check that it's really theirs.</p>
+    Whoever runs this provider can sign in as {{ r.name }}'s staff and see its documents, so check that it's really theirs.
+    Any passkeys their staff have stop working.</p>
   <dl class="plain"><dt>Provider</dt><dd>{{ r.sso.issuer }}</dd>{% if r.now %}<dt>Replaces</dt><dd>{{ r.now }}</dd>{% endif %}
     <dt>Client ID</dt><dd>{{ r.sso.client_id }}</dd>
     {% for group, roles in r.sso.role_map.items() %}<dt>Group {{ group }}</dt><dd>gets {{ roles|join(" and ") }}</dd>{% endfor %}</dl></div>
@@ -35,7 +36,7 @@
   <tbody>
   {% for r in rows %}
   <tr>
-    <th scope="row">{{ r.name }}<br><span class="sub">{{ r.tenant }}</span></th>
+    <th scope="row">{{ r.name }}<br><span class="sub">{{ r.tenant }}</span>{% if not demo_mode() %}<br><a href="/admin/people/{{ r.tenant }}">Who can sign in</a>{% endif %}</th>
     {% if r.runs %}
     <td class="n">{{ "{:,}".format(r.documents_processed) }}</td>
     <td class="n">{{ hours(r.net_minutes_saved) }}</td>

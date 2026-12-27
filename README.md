@@ -66,6 +66,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Claude through Bedrock passes the same checks, uses the AWS role and not a key, and is budgeted at Bedrock's price | `tests/test_bedrock.py`, [ADR 0024](docs/adr/0024-claude-through-bedrock.md) |
 | Platform staff sign in through their own provider: only listed people, never through a client's provider, and every attempt is recorded | `tests/test_staff_sign_in.py`, [ADR 0025](docs/adr/0025-staff-sign-in.md) |
 | No engineer can connect a client's identity provider alone: an admin approves exactly what was asked, and both are in the client's log | `tests/test_connect_sign_in.py`, [ADR 0026](docs/adr/0026-connecting-a-clients-sign-in.md) |
+| A client without a provider signs in with a passkey: one link per person, made only by an admin, works once, and never at a client that has a provider | `tests/test_passkeys.py`, [ADR 0029](docs/adr/0029-passkeys.md) |
 | A client added from the site moves to Claude only when its own tests pass on Claude, and stays as it was if they don't | `tests/test_switch_model.py`, [ADR 0027](docs/adr/0027-moving-a-client-to-claude.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
@@ -238,6 +239,10 @@ key at `/sso/keys` ([ADR 0025](docs/adr/0025-staff-sign-in.md)).
 For a client added from the site, an engineer enters the provider on the client's page and an admin approves it
 ([ADR 0026](docs/adr/0026-connecting-a-clients-sign-in.md)).
 
+A client without a provider doesn't need one. An admin opens **Portfolio**, then **Who can sign in**, and makes a link for
+each person. They open it once, make a passkey, and sign in with that. A passkey works only at the address it was made
+at, so set `PLATFORM_PUBLIC_URL` first ([ADR 0029](docs/adr/0029-passkeys.md)).
+
 ## Demo mode
 
 `DEMO_MODE=1` turns on a landing page with one-click sign-in as a fictional client user or the
@@ -328,6 +333,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 * **Email on real AWS.** A client can take documents by email ([ADR 0028](docs/adr/0028-documents-by-email.md)). It's built
   and tested against stand-ins for SES, S3 and Lambda, and hasn't received a real email yet.
+* **Passkeys on real devices.** Tested with a stand-in for the device, and tried in Chromium with its simulated one
+  ([ADR 0029](docs/adr/0029-passkeys.md)).
 * **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and

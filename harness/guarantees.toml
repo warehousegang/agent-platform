@@ -424,3 +424,54 @@ file = "agentplatform/mailbox.py"
 find = """if mail.verdicts.dmarc != "PASS" or not sender:"""
 replace = """if mail.verdicts.dmarc == "FAIL":"""
 test = "tests/test_mailbox.py::test_untrusted_mail_waits_for_a_person"
+
+[[break]]
+guarantee = "client sign-in"
+name = "an engineer can make a sign-in link"
+file = "agentplatform/web.py"
+find = "who = _admin(ap_session)"
+replace = """who = _page_principal(ap_session) or RedirectResponse("/login", status_code=303)"""
+test = "tests/test_passkeys.py::test_only_an_admin_makes_links"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a sign-in link works more than once"
+file = "agentplatform/passkeys.py"
+find = "WHERE {where} AND i.ended_at IS NULL AND i.expires_at > now()"
+replace = "WHERE {where} AND i.expires_at > now()"
+test = "tests/test_passkeys.py::test_a_link_works_once"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a passkey gets around the client's own provider"
+file = "agentplatform/passkeys.py"
+find = "AND coalesce(jsonb_typeof(t.config->'sso'), 'null') <> 'object'"
+replace = ""
+test = "tests/test_passkeys.py::test_a_client_with_its_own_provider_cannot_use_passkeys"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a passkey still works for someone the client no longer lists"
+file = "agentplatform/passkeys.py"
+find = """if refused is None and person is None:"""
+replace = """person = person or {"roles": ["staff"]}
+        if refused is None and person is None:"""
+test = "tests/test_passkeys.py::test_only_people_the_client_lists_now"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a passkey is taken without checking its answer"
+file = "agentplatform/passkeys.py"
+find = """refused = "the passkey's answer couldn't be checked\""""
+replace = """used = type("Used", (), {"new_sign_count": key["sign_count"]})"""
+test = "tests/test_passkeys.py::test_a_wrong_answer_is_refused"
+
+[[break]]
+guarantee = "client sign-in"
+name = "a passkey answer can be sent again"
+file = "agentplatform/passkeys.py"
+find = """DELETE FROM platform.passkey_challenges WHERE browser_hash = %s
+                              RETURNING"""
+replace = """UPDATE platform.passkey_challenges SET browser_hash = browser_hash WHERE browser_hash = %s
+                              RETURNING"""
+test = "tests/test_passkeys.py::test_an_answer_counts_once_in_the_browser_that_asked"

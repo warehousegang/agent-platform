@@ -89,6 +89,22 @@ The client makes the same kind of app in their Okta (steps 1 and 4 above), and t
    approves it on Portfolio ([ADR 0026](../../docs/adr/0026-connecting-a-clients-sign-in.md)).
 4. Their staff sign in at `SITE/login` with the company ID.
 
+## The site's own address
+
+`site_domain = "app.example.com"` in `terraform.tfvars`, in two steps. It costs nothing extra.
+
+**Do this before anyone makes a passkey.** A passkey works only at the address it was made at
+([ADR 0029](../../docs/adr/0029-passkeys.md)), so everyone would need a new link afterwards.
+
+1. `terraform apply` makes the certificate. `terraform output site_dns_records` prints two CNAME records. Add both where
+   the domain's DNS is managed, and change nothing that's already there.
+2. AWS issues the certificate, usually within the hour. The Certificate Manager page in the console, in us-east-1, then
+   says "Issued".
+3. Add `site_domain_live = true` and apply again. Before that, add `https://app.example.com/sso/callback` to each
+   identity provider's redirect addresses and change its key address to `https://app.example.com/sso/keys`.
+
+The CloudFront address still opens the site, but nobody can sign in there any more.
+
 ## Documents by email
 
 `mail_domain = "mail.example.com"` in `terraform.tfvars` lets clients take documents by email

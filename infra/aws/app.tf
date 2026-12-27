@@ -1,7 +1,7 @@
 locals {
   running    = var.image_tag != ""
   demo       = var.staff == null
-  public_url = "https://${aws_cloudfront_distribution.main.domain_name}"
+  public_url = "https://${var.site_domain_live ? var.site_domain : aws_cloudfront_distribution.main.domain_name}"
 
   database_address = "${aws_db_instance.main.address}:5432/${aws_db_instance.main.db_name}?sslmode=verify-full&sslrootcert=/app/db/rds-global-bundle.pem"
 }

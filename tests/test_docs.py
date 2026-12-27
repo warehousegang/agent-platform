@@ -45,3 +45,8 @@ def test_architecture_diagram_names_every_group():
     assert "API and pages" in labels
     outside = [el for el in root.iter(f"{svg}rect") if "out" in el.get("class", "").split()]
     assert labels.count("Outside switchyard") == len(outside) == 3
+
+
+def test_no_page_links_to_the_retired_demo():
+    pages = [ROOT / "README.md", *(ROOT / "docs").rglob("*.md")]
+    assert [page.name for page in pages if ".up.railway.app" in page.read_text()] == []

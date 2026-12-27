@@ -55,7 +55,8 @@ WITH reads AS (
 ), tracked AS (
   SELECT d.id::text, d.title, d.body, d.acl_roles, d.created_at,
          CASE WHEN a.message_id IS NULL OR starts_with(a.message_id, 'document:') THEN 'Added directly'
-              WHEN starts_with(a.message_id, 'upload:') THEN 'Uploaded' ELSE 'Email or webhook' END AS source,
+              WHEN starts_with(a.message_id, 'upload:') THEN 'Uploaded'
+              WHEN starts_with(a.message_id, 'mail:') THEN 'Email' ELSE 'Email or webhook' END AS source,
          CASE WHEN a.queued THEN 'waiting'
               WHEN a.document_id IS NOT NULL AND a.run_id IS NULL THEN
                    CASE WHEN a.claimed_at > now() - make_interval(mins => %(minutes)s) THEN 'working'

@@ -339,6 +339,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 ## Not built yet
 
+* **Email on real AWS.** A client can take documents by email ([ADR 0028](docs/adr/0028-documents-by-email.md)). It's built
+  and tested against stand-ins for SES, S3 and Lambda, and hasn't received a real email yet.
 * **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and

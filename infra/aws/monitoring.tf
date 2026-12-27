@@ -34,6 +34,13 @@ locals {
         statistic   = "Maximum", comparison = "GreaterThanThreshold", threshold = 0, minutes = 5, missing = "notBreaching"
       }
     } : {},
+    var.mail_domain == "" ? {} : {
+      mail-dead-letters = {
+        description = "An email couldn't be handed to the app. Its original is kept in S3 for 30 days"
+        namespace   = "AWS/SQS", metric = "ApproximateNumberOfMessagesVisible", dimensions = { QueueName = aws_sqs_queue.mail_dead[0].name }
+        statistic   = "Maximum", comparison = "GreaterThanThreshold", threshold = 0, minutes = 5, missing = "notBreaching"
+      }
+    },
     {
       app-errors = {
         description = "More than 5 server errors in 5 minutes"

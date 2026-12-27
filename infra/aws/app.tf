@@ -122,18 +122,22 @@ resource "aws_ecs_task_definition" "app" {
       { name = "RUN_QUEUE_URL", value = aws_sqs_queue.runs[0].url },
       ] : [], length(var.bedrock_models) > 0 ? [
       { name = "CLIENT_MODEL", value = var.bedrock_models[0] }, # what an engineer can move a client to
-      ] : [], local.demo ? [] : [
+      ] : [], var.mail_domain == "" ? [] : [
+      { name = "MAIL_DOMAIN", value = var.mail_domain },
+      ], local.demo ? [] : [
       { name = "PLATFORM_STAFF", value = jsonencode({
         sso    = { issuer = var.staff.issuer, client_id = var.staff.client_id }
         people = var.staff.people
       }) },
     ])
 
-    secrets = [
+    secrets = concat([
       { name = "PGPASSWORD", valueFrom = aws_secretsmanager_secret.app["owner-db-password"].arn },
       { name = "APP_RUNTIME_PASSWORD", valueFrom = aws_secretsmanager_secret.app["app-runtime-password"].arn },
       { name = "PLATFORM_SIGNING_SECRET", valueFrom = aws_secretsmanager_secret.app["signing-secret"].arn },
-    ]
+      ], var.mail_domain == "" ? [] : [
+      { name = "MAIL_KEY", valueFrom = aws_secretsmanager_secret.app["mail-key"].arn },
+    ])
 
     logConfiguration = local.log_configuration
   }])

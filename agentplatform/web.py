@@ -362,6 +362,8 @@ def _client_user(ap_session: str | None) -> Principal | RedirectResponse:
 
 @router.get("/documents", response_class=HTMLResponse)
 def documents_page(request: Request, show: str = "", page: int = 1, ap_session: str | None = Cookie(default=None)):
+    from . import mailbox
+
     p = _client_user(ap_session)
     if isinstance(p, RedirectResponse):
         return p
@@ -371,11 +373,65 @@ def documents_page(request: Request, show: str = "", page: int = 1, ap_session: 
         viewer = viewer_roles(conn, p)
         found = list_documents(conn, viewer, show, min(max(page, 1), 10_000))
         waiting = count_waiting(conn)
+        may_add = bool(viewer & set(roles.get("ingest_documents") or []))
+        by_mail = may_add and not demo_mode() and bool(mailbox.domain())
+        held = mailbox.count_held(conn) if by_mail else 0
     readers = roles.get("read_document") or []
     return templates.TemplateResponse(request, "documents.html", {
         "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", "waiting": waiting, "found": found, "show": show,
         "page": page, "groups": GROUPS, "states": STATES, "demo": demo_mode(), "readers": readers, "mine": viewer,
-        "may_add": bool(viewer & set(roles.get("ingest_documents") or []))})
+        "may_add": may_add, "by_mail": by_mail, "held": held})
+
+
+@router.get("/mail", response_class=HTMLResponse)
+def mail_page(request: Request, ap_session: str | None = Cookie(default=None)):
+    """The client's own email address, and the mail that waits for a person (ADR 0028)."""
+    from . import mailbox
+
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    if demo_mode() or not mailbox.domain():
+        raise HTTPException(404, "this site doesn't take email")
+    with tenant_tx(p.tenant_id) as conn:
+        roles = conn.execute("SELECT config->'roles' AS r FROM platform.tenants").fetchone()["r"]
+        if not mailbox.may_decide(roles, viewer_roles(conn, p)):
+            raise HTTPException(403, "your role may not add documents")
+        found = {"box": mailbox.settings_of(conn, p.tenant_id), "held": mailbox.held(conn),
+                 "held_count": mailbox.count_held(conn), "waiting": count_waiting(conn)}
+    return templates.TemplateResponse(request, "mail.html", {
+        "who": _who(p), "nav": CLIENT_NAV, "active": "/documents", **found})
+
+
+@router.post("/mail")
+def change_mailbox(enabled: str = Form(""), who: str = Form("listed"), senders: str = Form(""),
+                   new_address: str = Form(""), ap_session: str | None = Cookie(default=None)):
+    from .mailbox import change
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    change(p, enabled=enabled == "yes", anyone=who == "anyone", senders=senders, new_address=new_address == "yes")
+    return RedirectResponse("/mail", status_code=303)
+
+
+@router.post("/mail/{held_id}")
+def decide_mail(held_id: str, decision: str = Form(...), ap_session: str | None = Cookie(default=None)):
+    from .mailbox import discard, let_in
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _client_user(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    if decision == "let_in":
+        return RedirectResponse(f"/documents/{let_in(p, held_id)}", status_code=303)
+    if decision != "discard":
+        raise HTTPException(400, "decision must be let_in or discard")
+    discard(p, held_id)
+    return RedirectResponse("/mail", status_code=303)
 
 
 @router.post("/documents")

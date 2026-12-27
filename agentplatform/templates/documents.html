@@ -35,6 +35,8 @@
   });
 </script>
 {% else %}<p class="callout quiet">Your role can read documents but can't add them.</p>{% endif %}
+{% if by_mail %}<div class="callout{% if not held %} quiet{% endif %}"><div>{% if held %}<strong>{{ held }} email{{ "" if held == 1 else "s" }} waiting for you to look at.</strong>{% else %}<strong>Documents can come in by email too.</strong>{% endif %}</div>
+  <a class="btn" href="/mail">{{ "Look at them" if held else "Email settings" }}</a></div>{% endif %}
 <nav class="tabs" aria-label="Filter">
   <a href="/documents"{% if not show %} aria-current="true"{% endif %}>All {{ "{:,}".format(found.all) }}</a>
   {% for key, label in groups %}<a href="/documents?show={{ key }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }} {{ "{:,}".format(found.groups[key]) }}</a>{% endfor %}

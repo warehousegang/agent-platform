@@ -228,6 +228,14 @@ run "bedrock_without_workers" {
     )
     error_message = "Without workers the app runs the agents, so it needs Bedrock itself."
   }
+
+  assert {
+    condition = contains(
+      jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment,
+      { name = "CLIENT_MODEL", value = "us.anthropic.claude-haiku-5-5" }
+    )
+    error_message = "The model that clients can be moved to must be one the app may use."
+  }
 }
 
 run "bedrock_takes_no_wildcards" {

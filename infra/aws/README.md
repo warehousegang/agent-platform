@@ -43,7 +43,9 @@ the worker was added. In demo mode the site accepts no documents, so leave it at
 ## Claude on Bedrock
 
 `bedrock_models = ["us.anthropic.claude-haiku-5-5"]` in `terraform.tfvars` lets the agents use that model, with no key
-([ADR 0024](../../docs/adr/0024-claude-through-bedrock.md)). A client uses it when its file says `provider: bedrock`.
+([ADR 0024](../../docs/adr/0024-claude-through-bedrock.md)). A client uses it when its file says `provider: bedrock`,
+or when an engineer clicks **Test and switch to Claude** on its page, which offers the first model in the list
+([ADR 0027](../../docs/adr/0027-moving-a-client-to-claude.md)).
 In demo mode none do. Tokens are billed on the AWS account.
 
 First, call the model once yourself as an administrator, for example in the Bedrock console's playground. That accepts

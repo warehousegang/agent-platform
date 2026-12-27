@@ -213,10 +213,9 @@ def new_client(name: str, client_id: str, managers: str, staff: str, documents: 
         raise Refused([f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]) from exc
 
 
-def add_client(cfg: TenantConfig, by: str) -> None:
-    """Check a new client's config, run the eval gate on it, and only then put it in use (ADR 0022)."""
+def check_new(cfg: TenantConfig) -> None:
+    """The quick checks on a new client, before its tests."""
     from .db import control_plane_tx
-    from .evals import gate_verdict, record_results, run_suite, summarize
 
     errors = [f"{f.message}. Fix: {f.fix}." for f in check_config(cfg) if f.level == "error"]
     if errors:
@@ -224,6 +223,13 @@ def add_client(cfg: TenantConfig, by: str) -> None:
     with control_plane_tx() as conn:  # before the slow part; sync_tenants checks again when it writes
         if conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (cfg.id,)).fetchone():
             raise Refused([f"There is already a client with the ID '{cfg.id}'."])
+
+
+def add_client(cfg: TenantConfig, by: str) -> None:
+    """Check a new client's config, run the eval gate on it, and only then put it in use (ADR 0022)."""
+    from .evals import gate_verdict, record_results, run_suite, summarize
+
+    check_new(cfg)
     summary = summarize(run_suite([cfg], k=1), [cfg]) | {"model": "offline"}
     ok, reasons = gate_verdict(summary)
     if not ok:

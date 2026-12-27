@@ -513,3 +513,47 @@ BEGIN
   EXECUTE format('CREATE POLICY control_plane ON platform.sso_requests TO %I USING (true) WITH CHECK (true)', current_user);
 END $$;
 REVOKE ALL ON platform.sso_requests FROM app_runtime;
+
+-- ==== FAC-187: a client moves to Claude only if its own tests pass on it (ADR 0027) ====
+CREATE TABLE IF NOT EXISTS platform.model_tests (
+  id          bigserial PRIMARY KEY,
+  tenant_id   text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  model       jsonb NOT NULL,
+  config_hash text NOT NULL,              -- the settings it was tested with; if they change, the test doesn't count
+  asked_by    text NOT NULL,
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  outcome     text CHECK (outcome IN ('switched', 'refused', 'failed')),  -- NULL while it runs
+  reasons     text[] NOT NULL DEFAULT '{}',
+  ended_at    timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS model_tests_one_running ON platform.model_tests (tenant_id) WHERE outcome IS NULL;
+ALTER TABLE platform.model_tests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.model_tests FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.model_tests';
+  EXECUTE format('CREATE POLICY control_plane ON platform.model_tests TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.model_tests FROM app_runtime;
+
+-- Clients being tested before they're added from the site, and the ones that didn't pass (ADR 0027).
+CREATE TABLE IF NOT EXISTS platform.new_clients (
+  id         bigserial PRIMARY KEY,
+  client_id  text NOT NULL,               -- not a tenant yet
+  name       text NOT NULL,
+  typed      jsonb,                       -- the form, to correct and send again. Cleared once the client is added
+  asked_by   text NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  outcome    text CHECK (outcome IN ('added', 'refused', 'failed')),  -- NULL while it runs
+  reasons    text[] NOT NULL DEFAULT '{}',
+  ended_at   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS new_clients_one_running ON platform.new_clients (client_id) WHERE outcome IS NULL;
+ALTER TABLE platform.new_clients ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.new_clients FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.new_clients';
+  EXECUTE format('CREATE POLICY control_plane ON platform.new_clients TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.new_clients FROM app_runtime;

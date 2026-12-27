@@ -242,11 +242,15 @@ def _contacts(links: list[dict], limit: int = 10) -> list[dict]:
 
 
 def _baseline(tenant_id: str | None = None) -> dict | None:
-    """The measured baseline (ADR 0013), for admins and the client it was measured on."""
+    """The measured baseline (ADR 0013), for admins and the client it was measured on, where that client exists."""
     from .baseline import compare
 
     result = compare()
-    return result if result and tenant_id in (None, result["client"]) else None
+    if not result or tenant_id not in (None, result["client"]):
+        return None
+    with control_plane_tx() as conn:
+        here = conn.execute("SELECT 1 FROM platform.tenants WHERE id = %s", (result["client"],)).fetchone()
+    return result if here else None
 
 
 def _graph_links(conn, p: Principal) -> list[dict]:
@@ -582,6 +586,7 @@ def _duration(seconds: float | None) -> str:
 
 @router.get("/fde", response_class=HTMLResponse)
 def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
+    from .adding import unfinished
     from .onboarding import client_status
 
     p = _fde(ap_session)
@@ -589,18 +594,23 @@ def fde_home(request: Request, ap_session: str | None = Cookie(default=None)):
         return p
     with control_plane_tx() as conn:
         clients = [client_status(conn, cfg) for cfg in _assigned_configs(conn, p.user_id)]
+        adding = unfinished(conn, p.user_id)
     for c in clients:
         c["ttfv"] = _duration(c["time_to_first_value_s"])
     return templates.TemplateResponse(request, "fde.html", {"who": _who(p), "nav": _staff_nav(p), "active": "/fde",
-                                                          "clients": clients})
+                                                          "clients": clients, "adding": adding})
 
 
 @router.get("/fde/new-client", response_class=HTMLResponse)
-def new_client_form(request: Request, ap_session: str | None = Cookie(default=None)):
+def new_client_form(request: Request, again: int = 0, ap_session: str | None = Cookie(default=None)):
+    from .adding import typed_before
+
     p = _fde(ap_session)
     if isinstance(p, RedirectResponse):
         return p
-    return _new_client_page(request, p, {}, [])
+    with control_plane_tx() as conn:
+        typed = typed_before(conn, again, p.user_id) if again else {}
+    return _new_client_page(request, p, typed, [])
 
 
 def _new_client_page(request: Request, p: Principal, typed: dict, problems: list[str]):
@@ -612,7 +622,8 @@ def _new_client_page(request: Request, p: Principal, typed: dict, problems: list
 @router.post("/fde/new-client", response_class=HTMLResponse)
 def add_new_client(request: Request, name: str = Form(""), client_id: str = Form(""), managers: str = Form(""),
                    staff: str = Form(""), documents: str = Form(""), ap_session: str | None = Cookie(default=None)):
-    from .onboarding import Refused, add_client, new_client
+    from . import adding
+    from .onboarding import Refused, new_client
 
     if demo_mode():
         raise HTTPException(403, "the public demo is read-only")
@@ -622,10 +633,10 @@ def add_new_client(request: Request, name: str = Form(""), client_id: str = Form
     typed = {"name": name, "client_id": client_id, "managers": managers, "staff": staff, "documents": documents}
     try:
         cfg = new_client(**typed, fde=p.user_id)
-        add_client(cfg, by=p.user_id)
+        done = adding.Adding(cfg, typed, by=p.user_id).wait(adding.PAGE_WAITS_SECONDS)
     except Refused as exc:
         return _new_client_page(request, p, typed, exc.problems)
-    return RedirectResponse(f"/fde/clients/{cfg.id}", status_code=303)
+    return RedirectResponse(f"/fde/clients/{cfg.id}" if done else "/fde", status_code=303)
 
 
 @router.get("/fde/clients/{client_id}", response_class=HTMLResponse)
@@ -655,6 +666,24 @@ async def ask_for_sign_in(client_id: str, request: Request, ap_session: str | No
     return RedirectResponse(f"/fde/clients/{client_id}#sign-in", status_code=303)
 
 
+@router.post("/fde/clients/{client_id}/model", response_class=HTMLResponse)
+def switch_to_claude(client_id: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    """Test this client on Claude, and switch it if it passes (ADR 0027). The form carries no choices."""
+    from .onboarding import Refused
+    from .switch_model import start
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _fde(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    try:
+        start(_assigned(p, client_id), by=p.user_id)
+    except Refused as exc:
+        raise HTTPException(409, " ".join(exc.problems)) from exc
+    return RedirectResponse(f"/fde/clients/{client_id}#model", status_code=303)
+
+
 def _assigned(p: Principal, client_id: str):
     with control_plane_tx() as conn:
         cfg = next((c for c in _assigned_configs(conn, p.user_id) if c.id == client_id), None)
@@ -666,7 +695,7 @@ def _assigned(p: Principal, client_id: str):
 def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict, problems: list[str]):
     import yaml
 
-    from . import connect
+    from . import connect, switch_model
     from .onboarding import client_status
     from .sso import callback_url
 
@@ -674,6 +703,7 @@ def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict
     with control_plane_tx() as conn:
         status = client_status(conn, cfg)
         sign_in = connect.status(conn, client_id)
+        model_test = switch_model.latest(conn, client_id)
         evals = conn.execute(
             """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,
                       e.corrections_passed, e.created_at,
@@ -688,6 +718,7 @@ def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict
         "who": _who(p), "nav": _staff_nav(p), "active": "/fde", "c": status, "evals": evals,
         "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100), "sso": cfg.sso, "sign_in": sign_in,
         "role_sets": [(connect.field(r), " and ".join(r)) for r in connect.role_sets(cfg)], "typed": typed,
+        "model": cfg.model, "offered": switch_model.offered(), "model_test": model_test,
         "problems": problems, "demo": demo_mode(), "callback": callback_url(request)},
         status_code=422 if problems else 200)
 

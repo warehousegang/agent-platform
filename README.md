@@ -66,6 +66,7 @@ See the [FDE quickstart](docs/fde-quickstart.md) and [ADR 0006](docs/adr/0006-fd
 | Claude through Bedrock passes the same checks, uses the AWS role and not a key, and is budgeted at Bedrock's price | `tests/test_bedrock.py`, [ADR 0024](docs/adr/0024-claude-through-bedrock.md) |
 | Platform staff sign in through their own provider: only listed people, never through a client's provider, and every attempt is recorded | `tests/test_staff_sign_in.py`, [ADR 0025](docs/adr/0025-staff-sign-in.md) |
 | No engineer can connect a client's identity provider alone: an admin approves exactly what was asked, and both are in the client's log | `tests/test_connect_sign_in.py`, [ADR 0026](docs/adr/0026-connecting-a-clients-sign-in.md) |
+| A client added from the site moves to Claude only when its own tests pass on Claude, and stays as it was if they don't | `tests/test_switch_model.py`, [ADR 0027](docs/adr/0027-moving-a-client-to-claude.md) |
 | A reviewer's correction becomes a test, and the eval gate fails while the agent still repeats the mistake | `tests/test_corrections.py`, [ADR 0015](docs/adr/0015-learning-loop.md) |
 | If the model is down, fixed rules finish what they can, save only from plain forms, and send the run to review | `tests/test_fallback.py`, [ADR 0018](docs/adr/0018-model-fallback.md) |
 | Any finished run can be replayed from its log, under its own rules or today's, with no model call, tool call or write | `tests/test_replay.py`, [ADR 0014](docs/adr/0014-replayable-event-log.md) |
@@ -165,6 +166,9 @@ python -m agentplatform.demo --live claude-haiku-5-5
 On AWS, `provider: bedrock` and `name: us.anthropic.claude-haiku-5-5` use Claude through Amazon Bedrock, signed with the
 app's AWS role, so there's no key at all ([ADR 0024](docs/adr/0024-claude-through-bedrock.md)). In demo mode every client
 runs on the offline model, whatever its file says.
+
+A client added from the site starts on the offline model. With `CLIENT_MODEL` set to a model's name, an engineer can test
+the client on it and switch it from the client's page ([ADR 0027](docs/adr/0027-moving-a-client-to-claude.md)).
 
 Add `fallback: rules` under `model:` and fixed rules finish an intake run when the provider is down. They save
 only from plainly labeled forms and always send the run to review ([ADR 0018](docs/adr/0018-model-fallback.md)).

@@ -44,7 +44,7 @@ variable "workers" {
 }
 
 variable "bedrock_models" {
-  description = "Claude models the agents may use on Amazon Bedrock, by inference profile. Empty means none."
+  description = "Claude models the agents may use on Amazon Bedrock, by inference profile. The first is the one a client can be switched to on the site. Empty means none."
   type        = list(string)
   default     = []
 

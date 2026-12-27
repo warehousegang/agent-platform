@@ -35,6 +35,7 @@ API = botocore.session.get_session().get_service_model("sqs")
 class FakeSqs:
     def __init__(self):
         self.now, self.messages, self.down = 0, [], False
+        self.lock = threading.Lock()  # SQS never hands one message to two callers at once
 
     def _check(self, operation, params):
         shape = API.operation_model(operation).input_shape
@@ -50,10 +51,11 @@ class FakeSqs:
 
     def receive_message(self, **p):
         self._check("ReceiveMessage", p)
-        for m in self.messages:
-            if m["hidden_until"] <= self.now:
-                m["hidden_until"], m["handle"] = self.now + p["VisibilityTimeout"], uuid.uuid4().hex
-                return {"Messages": [{"MessageId": "m", "Body": m["body"], "ReceiptHandle": m["handle"]}]}
+        with self.lock:
+            for m in self.messages:
+                if m["hidden_until"] <= self.now:
+                    m["hidden_until"], m["handle"] = self.now + p["VisibilityTimeout"], uuid.uuid4().hex
+                    return {"Messages": [{"MessageId": "m", "Body": m["body"], "ReceiptHandle": m["handle"]}]}
         return {}
 
     def _held(self, handle):

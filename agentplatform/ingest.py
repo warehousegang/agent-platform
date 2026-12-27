@@ -154,6 +154,12 @@ def _service_user(cfg: TenantConfig) -> Principal:
 # ---------------------------------------------------------------------------- once per message
 
 
+class StillRunning(HTTPException):
+    def __init__(self, document_id: str):
+        super().__init__(409, "this message is still being processed", headers={"Retry-After": "60"})
+        self.document_id = document_id
+
+
 def lock_ingests(conn, tenant_id: str) -> None:
     """One claim at a time per client: makes the hourly count exact and settles two deliveries at once."""
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('ingest:' || %s, 0))", (tenant_id,))
@@ -208,7 +214,7 @@ def _claim_again(conn, p: Principal, row: dict, digest: str) -> tuple[dict, bool
     if row["run_id"] and row["status"] != "failed":
         return row, False
     if not row["run_id"] and not row["stale"]:
-        raise HTTPException(409, "this message is still being processed", headers={"Retry-After": "60"})
+        raise StillRunning(row["document_id"])
     if row["attempts"] >= MAX_ATTEMPTS:
         return row, False
     conn.execute("""UPDATE platform.ingests SET run_id = NULL, attempts = attempts + 1, claimed_at = now()
@@ -304,7 +310,10 @@ def upload(p: Principal, title: str, body: str, acl_roles: list[str]) -> str:
         raise HTTPException(422, "include one of your own roles, or the agent can't read it for you")
     key = hashlib.sha256(json.dumps([title, body, acl_roles]).encode()).hexdigest()
     m = Message(f"upload:{key}", title, body)
-    row, run_now = _claim(cfg, p, m, agent_for(cfg), acl_roles, UPLOADS_PER_HOUR, "document_uploaded")
+    try:
+        row, run_now = _claim(cfg, p, m, agent_for(cfg), acl_roles, UPLOADS_PER_HOUR, "document_uploaded")
+    except StillRunning as exc:  # a second click: the same text for the same readers, one of whom is this person
+        return exc.document_id
     if run_now:
         _run_for_staff(cfg, p, row)
     return row["document_id"]

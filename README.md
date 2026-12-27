@@ -341,10 +341,10 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 
 * **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
   ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
-* **Claude on the real Bedrock.** Built and tested against a stand-in; no call to AWS yet
-  ([ADR 0024](docs/adr/0024-claude-through-bedrock.md)).
-* **Sign-in with a real Okta.** Built to Okta's documentation and tested against a stand-in
-  ([ADR 0025](docs/adr/0025-staff-sign-in.md)).
+* **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and
+  one client's manager signed in through two Okta organizations, and that client passed its tests on Claude and had one
+  document handled. CI still uses stand-ins ([ADR 0024](docs/adr/0024-claude-through-bedrock.md),
+  [ADR 0025](docs/adr/0025-staff-sign-in.md)).
 * **A security boundary for untrusted code.** Tool workers contain faults in our own tools (time,
   memory, network, processes) but share the OS user and database login; running code a client or
   model wrote needs a microVM or managed sandbox ([ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)).

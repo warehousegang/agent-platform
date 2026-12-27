@@ -103,6 +103,19 @@ def reset_caches() -> None:
         _jwks.clear()
 
 
+def _why(exc: urllib.error.HTTPError, sent: bytes) -> str:
+    """The provider's own reason, for our log. Anything we sent it is taken out, in case it's repeated there."""
+    try:
+        doc = json.loads(exc.read(MAX_RESPONSE_BYTES))
+        said = f"{doc.get('error')}: {doc.get('error_description')}"
+    except (ValueError, AttributeError, OSError):
+        return f"HTTP {exc.code}, no reason given"
+    for _, value in urllib.parse.parse_qsl(sent.decode()):
+        if len(value) >= 8:
+            said = said.replace(value, "[removed]")
+    return repr(said[:300])  # one line, whatever it holds
+
+
 def _http_json(url: str, data: bytes | None = None, headers: dict | None = None) -> dict:
     req = urllib.request.Request(url, data=data, headers={"Accept": "application/json", **(headers or {})})
     try:
@@ -110,6 +123,7 @@ def _http_json(url: str, data: bytes | None = None, headers: dict | None = None)
             body = resp.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         if data is not None and 400 <= exc.code < 500:  # the token endpoint refused the code
+            log.warning("%s refused the sign-in: %s", url, _why(exc, data))
             raise SSOError("the identity provider didn't accept this sign-in") from exc
         raise SSOUnavailable("the identity provider is unavailable") from exc
     except (urllib.error.URLError, OSError) as exc:

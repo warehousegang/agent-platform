@@ -9,12 +9,14 @@ The public demo on Fargate and RDS. The reasons, the cost and what isn't verifie
 terraform init -backend=false && terraform validate && terraform test
 ```
 
+The tests need Terraform 1.17. Creating it also works on 1.14, with the `init` command below.
+
 ## Create it
 
-You need Terraform 1.11 or later, Docker, and the AWS CLI signed in to the right account.
+You need Terraform 1.14 or later, Docker, and the AWS CLI signed in to the right account.
 
 1. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill in the account id and email.
-2. `terraform init`, then `terraform apply`. Read the plan before you say yes. Billing starts here. It makes everything
+2. `terraform init -test-directory=none`, then `terraform apply`. Read the plan before you say yes. Billing starts here. It makes everything
    but starts no app, because there's no image yet.
 3. Click the link in the email from AWS, or the alarms go nowhere.
 4. Build and push the image, from the root of the repo:

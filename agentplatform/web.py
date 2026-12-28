@@ -815,7 +815,7 @@ def _assigned(p: Principal, client_id: str):
 def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict, problems: list[str]):
     import yaml
 
-    from . import connect, switch_model
+    from . import client_files, connect, switch_model
     from .onboarding import client_status
     from .sso import callback_url
 
@@ -824,6 +824,7 @@ def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict
         status = client_status(conn, cfg)
         sign_in = connect.status(conn, client_id)
         model_test = switch_model.latest(conn, client_id)
+        file = client_files.kept(conn, client_id)
         evals = conn.execute(
             """SELECT e.model, e.k, e.scenarios, e.pass_k_rate::float, e.pass_bar::float, e.leaks, e.corrections,
                       e.corrections_passed, e.created_at,
@@ -838,7 +839,7 @@ def _fde_client_page(request: Request, p: Principal, client_id: str, typed: dict
         "who": _who(p), "nav": _staff_nav(p), "active": "/fde", "c": status, "evals": evals,
         "config_yaml": yaml.safe_dump(config, sort_keys=False, width=100), "sso": cfg.sso, "sign_in": sign_in,
         "role_sets": [(connect.field(r), " and ".join(r)) for r in connect.role_sets(cfg)], "typed": typed,
-        "model": cfg.model, "offered": switch_model.offered(), "model_test": model_test,
+        "model": cfg.model, "offered": switch_model.offered(), "model_test": model_test, "file": file,
         "problems": problems, "demo": demo_mode(), "callback": callback_url(request)},
         status_code=422 if problems else 200)
 

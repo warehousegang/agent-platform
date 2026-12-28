@@ -82,6 +82,22 @@ variable "firewall" {
   default     = false
 }
 
+variable "clients_repo" {
+  description = "The private GitHub repository that holds clients' settings, with GitHub's own numbers: owner@123/name@456. Its main branch may change them. Empty means none."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.clients_repo == "" || can(regex("^[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.clients_repo))
+    error_message = "Write it as owner@123/name@456. The numbers stop someone who takes over an abandoned name."
+  }
+
+  validation {
+    condition     = var.clients_repo == "" || var.staff != null
+    error_message = "Clients come from GitHub only on a real site, so set staff first."
+  }
+}
+
 variable "release_from" {
   description = "The GitHub repository whose main branch may release new versions, with GitHub's own numbers for the owner and the repository: owner@123/name@456. Empty means releases are made by hand."
   type        = string

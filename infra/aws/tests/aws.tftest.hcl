@@ -775,3 +775,45 @@ run "audit_trail" {
     error_message = "Only our own trail may write the records, nobody outside may read them, and they're kept for a year."
   }
 }
+
+run "clients_from_github" {
+  variables {
+    clients_repo = "someone@123/clients@456"
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  assert {
+    condition = contains(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment,
+    { name = "PLATFORM_CLIENT_FILES", value = "someone@123/clients@456" })
+    error_message = "The app must know which repository its clients come from."
+  }
+}
+
+run "clients_from_github_need_the_numbers" {
+  command = plan
+
+  variables {
+    clients_repo = "someone/clients"
+    staff = {
+      issuer    = "https://example.okta.com"
+      client_id = "0oa123"
+      people    = [{ id = "alex", email = "alex@example.com", roles = ["fde"] }]
+    }
+  }
+
+  expect_failures = [var.clients_repo]
+}
+
+run "clients_from_github_need_staff" {
+  command = plan
+
+  variables {
+    clients_repo = "someone@123/clients@456"
+  }
+
+  expect_failures = [var.clients_repo]
+}

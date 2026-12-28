@@ -25,6 +25,7 @@ def _mount_pages() -> None:
     from fastapi.staticfiles import StaticFiles
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
+    from .client_files import router as files_router
     from .ingest import router as ingest_router
     from .live_clients import router as live_router
     from .mailbox import router as mail_router
@@ -41,6 +42,7 @@ def _mount_pages() -> None:
     app.include_router(mail_router)
     app.include_router(terminal_router)
     app.include_router(live_router)
+    app.include_router(files_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.exception_handler(StarletteHTTPException)

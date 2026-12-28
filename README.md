@@ -348,8 +348,14 @@ agentplatform live push elm-heating                  # runs its tests there, and
 It goes through the site, so nothing outside needs the database, and it refuses to overwrite a change made there
 ([ADR 0034](docs/adr/0034-live-clients-from-the-command-line.md)).
 
+A client's settings can also live in a private GitHub repo, as `tenants/<client>.yaml` with the client's own tests in
+`evals/<client>/`. A pull request there runs the tests on the server, and a merge uses the file if they pass. No password
+is stored on GitHub. After that the site and the command line leave those settings alone
+([ADR 0035](docs/adr/0035-client-settings-in-github.md), [how to set it up](infra/aws/README.md#clients-settings-in-github)).
+
 ## Not built yet
 
+* **A real run of clients' settings from GitHub.** It's tested with a stand-in for GitHub's signing.
 * **Reading scans and photos.** A PDF or Word file has to have text in it. One that doesn't is refused, or waits for a
   person if it came by email.
 

@@ -6,6 +6,7 @@
     agentplatform live check elm-heating       # quick checks on the file
     agentplatform live test elm-heating        # run the client's tests on it, change nothing
     agentplatform live push elm-heating        # run the tests, and use it if they pass
+    agentplatform live repo https://...        # in the clients' GitHub repo: test every changed file, or use it
 
 Files go in ~/switchyard-clients unless --dir says otherwise: a client's settings don't belong in a public repo.
 """
@@ -27,10 +28,12 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import httpx
 import yaml
 
+from .client_files import digest
 from .terminal import challenge_for
 
 LOGIN_WAITS_SECONDS = 300
 ASK_AGAIN_SECONDS = 3.0
+NEW_TOKEN_AFTER_SECONDS = 120
 CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,62}")
 
 
@@ -160,18 +163,26 @@ def pull(folder: Path, client_id: str, force: bool = False) -> Path:
     return path
 
 
+def _yaml(path: Path) -> dict:
+    try:
+        got = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as exc:
+        raise Stop(f"{path} isn't valid YAML: {str(exc).splitlines()[0]}") from None
+    if not isinstance(got, dict):
+        raise Stop(f"{path} is empty")
+    return json.loads(json.dumps(got, default=str))
+
+
+def _own_tests(folder: Path, client_id: str) -> list[dict]:
+    return [_yaml(p) for p in sorted((folder / "evals" / client_id).glob("*.yaml"))]
+
+
 def _change(folder: Path, client_id: str) -> dict:
     path = _file(folder, client_id)
     if not path.exists():
         raise Stop(f"there's no {path}. Fetch it with: agentplatform live pull {client_id}")
-    try:
-        config = yaml.safe_load(path.read_text())
-    except yaml.YAMLError as exc:
-        raise Stop(f"{path} isn't valid YAML: {str(exc).splitlines()[0]}") from None
-    if not isinstance(config, dict):
-        raise Stop(f"{path} has no settings in it")
-    return {"config": json.loads(json.dumps(config, default=str)),
-            "base": _notes(folder).get(client_id, {}).get("version", "")}
+    tests = {"tests": own} if (own := _own_tests(folder, client_id)) else {}
+    return {"config": _yaml(path), "base": _notes(folder).get(client_id, {}).get("version", "")} | tests
 
 
 def check(folder: Path, client_id: str) -> dict:
@@ -188,6 +199,81 @@ def send(folder: Path, client_id: str, save: bool) -> dict:
     if got["outcome"] == "saved":  # what's in the folder is now what the site has
         pull(folder, client_id, force=True)
     return got
+
+
+# ---------------------------------------------------------------------------- in the clients' GitHub repo
+
+
+class _Job:
+    """Talks to the site as this GitHub job. GitHub signs a token for it, which lasts a few minutes."""
+
+    def __init__(self, site: str):
+        self.site, self.token, self.asked = site.rstrip("/"), "", 0.0
+
+    def _signed(self) -> str:
+        if time.monotonic() - self.asked > NEW_TOKEN_AFTER_SECONDS or not self.token:
+            try:
+                url, key = (os.environ[f"ACTIONS_ID_TOKEN_REQUEST_{k}"] for k in ("URL", "TOKEN"))
+            except KeyError:
+                raise Stop("this command runs in a GitHub workflow with the permission id-token: write") from None
+            r = httpx.get(url, params=httpx.URL(url).params.set("audience", self.site),
+                          headers={"Authorization": f"bearer {key}"}, timeout=30)
+            self.token, self.asked = r.raise_for_status().json()["value"], time.monotonic()
+        return self.token
+
+    def call(self, method: str, path: str = "", **kw):
+        return _answer(httpx.request(method, f"{self.site}/v1/files{path}", timeout=60,
+                                     headers={"Authorization": f"Bearer {self._signed()}"}, **kw))
+
+    def result(self, path: str) -> dict:
+        """How a change ended. A release or a network hiccup meanwhile doesn't end the job."""
+        misses = 0
+        while True:
+            try:
+                got = self.call("GET", path)
+                misses = 0
+                if got["outcome"] != "running":
+                    return got
+            except (httpx.HTTPError, Stop):
+                misses += 1
+                if misses > 20:
+                    raise
+            time.sleep(ASK_AGAIN_SECONDS)
+
+
+def repo(site: str, folder: Path, save: bool) -> bool:
+    """Test every client whose file or tests differ from what the site has, and use them if ``save``."""
+    job = _Job(site)
+    there = job.call("GET")
+    here = {p.stem for p in (folder / "tenants").glob("*.yaml")}
+    if lost := sorted({p.name for p in (folder / "evals").glob("*") if p.is_dir()} - here):
+        raise Stop(f"evals/ has tests for {', '.join(lost)}, which has no file in tenants/")
+    good = True
+    for client_id in sorted(here | there.keys()):
+        try:
+            print(f"{client_id}: {_one(job, folder, client_id, client_id in here, there.get(client_id), save)}",
+                  flush=True)
+        except Stop as exc:
+            good = False
+            print(f"{client_id}: not used\n{exc}", flush=True)
+    return good
+
+
+def _one(job: _Job, folder: Path, client_id: str, here: bool, there: str | None, save: bool) -> str:
+    if not here:
+        if save:
+            job.call("POST", f"/{client_id}/hand-back", json={})
+        return "its file is gone, so the site manages it" + (" now" if save else " once this is merged")
+    config, tests = _yaml(_file(folder, client_id)), _own_tests(folder, client_id)
+    if digest(config, tests) == there:
+        return "no change"
+    change = job.call("POST", f"/{client_id}/{'save' if save else 'test'}",
+                      json={"config": config, "tests": tests})["change"]
+    got = job.result(f"/{client_id}/changes/{change}")
+    if got["outcome"] not in ("saved", "passed"):
+        raise Stop("\n".join(f"- {r}" for r in got["reasons"]) or "- it didn't finish")
+    changed = f" ({', '.join(got['changed'])})" if got["changed"] else ""
+    return ("passed its tests, and is in use" if save else "passed its tests") + changed
 
 
 # ---------------------------------------------------------------------------- the commands
@@ -210,6 +296,11 @@ def add_commands(sub) -> None:
         if name == "pull":
             c.add_argument("--force", action="store_true", help="throw away changes in the file")
         c.set_defaults(fn=lambda a, fn=fn: _say(lambda: fn(a)))
+    c = live.add_parser("repo", help="for the clients' GitHub repo: test every changed client, and use it on main")
+    c.add_argument("site")
+    c.add_argument("--dir", type=Path, default=Path("."), help="where the repo is")
+    c.add_argument("--save", action="store_true", help="use what passes. The site allows it only from main")
+    c.set_defaults(fn=lambda a: _say(lambda: 0 if repo(a.site, a.dir, a.save) else 1))
 
 
 def _say(do) -> int:

@@ -114,6 +114,17 @@ variable "release_from" {
   }
 }
 
+variable "aws_logins" {
+  description = "Groups from the staff provider that may sign in to AWS for an hour at a time: engineers see, admins change. IAM Identity Center has to know both groups first. Null means none."
+  type        = object({ engineers = string, admins = string })
+  default     = null
+
+  validation {
+    condition     = var.aws_logins == null ? true : (var.aws_logins.engineers != "" && var.aws_logins.admins != "" && var.aws_logins.engineers != var.aws_logins.admins)
+    error_message = "Name two different groups."
+  }
+}
+
 variable "audit_trail" {
   description = "Keeps a record of who changed what in the AWS account, for a year."
   type        = bool

@@ -92,6 +92,6 @@ jobs:
       - if: steps.ready.outputs.yes
         uses: actions/checkout@v4
       - if: steps.ready.outputs.yes
-        run: docker build -t new .
+        run: docker build --build-arg TESTED_COMMIT="$(git rev-parse HEAD)" -t new .   # the test job passed on it
       - if: steps.ready.outputs.yes
         run: python3 infra/aws/release.py new "$(git rev-parse --short=7 HEAD)"

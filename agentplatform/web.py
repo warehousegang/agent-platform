@@ -43,7 +43,7 @@ templates.env.filters.update(
     agent_label=lambda v: wording.label(v, wording.AGENTS), reasons=wording.reasons)
 CLIENT_NAV = [("Overview", "/tenant"), ("Documents", "/documents"), ("Review", "/reviews")]
 FDE_NAV = [("My clients", "/fde"), ("Add a client", "/fde/new-client"), ("Building blocks", "/fde/catalog")]
-ADMIN_NAV = [("Portfolio", "/admin")]
+ADMIN_NAV = [("Portfolio", "/admin"), ("Tools", "/admin/tools")]
 CHART_WEEKS = 8
 MAX_FORM_BYTES = 5_100_000  # one uploaded file and the fields around it
 
@@ -165,6 +165,41 @@ def _admin_page(request: Request, p: Principal, problems: list[str]):
                                                  "cost_per_outcome_usd")},
         "chart": _chart(weekly, {r["tenant"]: r["name"] for r in rows}), "baseline": _baseline(),
         "requests": requests, "me": p.user_id, "problems": problems}, status_code=409 if problems else 200)
+
+
+@router.get("/admin/tools", response_class=HTMLResponse)
+def tools_page(request: Request, ap_session: str | None = Cookie(default=None)):
+    p = _admin(ap_session)
+    return p if isinstance(p, RedirectResponse) else _tools_page(request, p, [])
+
+
+def _tools_page(request: Request, p: Principal, problems: list[str]):
+    from .promotion import history, waiting
+
+    with control_plane_tx() as conn:
+        tools, reviews = waiting(conn, p.user_id), history(conn)
+    return templates.TemplateResponse(request, "admin_tools.html", {
+        "who": _who(p), "nav": _staff_nav(p), "active": "/admin/tools", "tools": tools, "reviews": reviews,
+        "problems": problems, "demo": demo_mode()}, status_code=409 if problems else 200)
+
+
+@router.post("/admin/tools/{name}")
+def approve_tool(name: str, request: Request, ap_session: str | None = Cookie(default=None)):
+    """Approve a tool for every client. The reviewer is who signed in, never a name that was typed (ADR 0036)."""
+    from .promotion import promote, tested_before_release
+    from .registry import load_all
+
+    if demo_mode():
+        raise HTTPException(403, "the public demo is read-only")
+    p = _admin(ap_session)
+    if isinstance(p, RedirectResponse):
+        return p
+    if name not in load_all():
+        raise HTTPException(404, "tool not found")
+    ok, checks = promote(name, p.user_id, tested_before_release)
+    if not ok:
+        return _tools_page(request, p, [f"{c.label}: {c.detail}" for c in checks if not c.passed])
+    return RedirectResponse("/admin/tools", status_code=303)
 
 
 @router.post("/admin/sign-in/{request_id}")
@@ -852,7 +887,7 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
     p = _fde(ap_session)
     if isinstance(p, RedirectResponse):
         return p
-    from .promotion import effective_status, history, promoted
+    from .promotion import changed_since_review, effective_status, history, promoted
 
     with control_plane_tx() as conn:
         rows = conn.execute("SELECT config FROM platform.tenants "
@@ -863,7 +898,8 @@ def fde_catalog(request: Request, ap_session: str | None = Cookie(default=None))
     for name, t in sorted(load_all().items()):
         used = sorted(c.id for c in configs if any(name in a.tools for a in c.agents.values() if a.enabled))
         tools.append({"name": name, "description": t.description, "status": effective_status(name, t, promos),
-                      "owner": t.owner, "writes": t.writes, "used_by": used, "promotion": promos.get(name)})
+                      "owner": t.owner, "writes": t.writes, "used_by": used, "promotion": promos.get(name),
+                      "changed": changed_since_review(t, promos.get(name))})
     agents = {}
     for c in configs:
         for a, ac in c.agents.items():

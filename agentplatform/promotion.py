@@ -2,6 +2,8 @@
 
     agentplatform tool promote crm_sandbox_upsert --reviewer sam
 
+or, on a running site, an admin's Approve on ``/admin/tools``: the reviewer is then who signed in (ADR 0036).
+
 Every check must pass, or nothing is promoted:
 
 1. ``contracts``: the contract tests (tests/test_tool_contracts.py) pass for this tool, run fresh.
@@ -59,6 +61,14 @@ def run_contract_tests(name: str) -> tuple[bool, str]:
     return ok, last
 
 
+def tested_before_release(name: str) -> tuple[bool, str]:
+    """The same tests, for a running site: GitHub ran them for every tool before it built this version (ADR 0036)."""
+    commit = os.environ.get("PLATFORM_TESTED_COMMIT", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return False, "GitHub didn't release this version, so nothing shows that its tests passed"
+    return True, f"passed on GitHub before version {commit[:7]} was released"
+
+
 def readme_section(tool: Tool) -> str:
     doc = sys.modules[tool.fn.__module__].__doc__ or ""
     m = README_RE.search(doc)
@@ -77,6 +87,18 @@ def promoted(conn) -> dict[str, dict]:
              FROM platform.tool_promotions WHERE outcome = 'promoted'
             ORDER BY tool, created_at DESC, id DESC""").fetchall()
     return {r["tool"]: r for r in rows}
+
+
+def changed_since_review(tool: Tool, promotion: dict | None) -> bool:
+    return bool(promotion) and promotion["code_sha256"] != module_sha256(tool)
+
+
+def waiting(conn, reviewer: str) -> list[dict]:
+    """Each experimental tool and how it does on every check, as ``reviewer`` would find it."""
+    done = promoted(conn)
+    return [{"name": name, "description": t.description, "owner": t.owner,
+             "checks": run_checks(conn, name, reviewer, tested_before_release)}
+            for name, t in sorted(load_all().items()) if effective_status(name, t, done) != "stable"]
 
 
 def history(conn, limit: int = 50) -> list[dict]:

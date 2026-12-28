@@ -32,4 +32,5 @@ The older `client check, sync, eval` stay as they are, for a database on the eng
   ([ADR 0035](0035-client-settings-in-github.md)), except sign-in, which an admin approves on the site.
 * An engineer can still raise a client's budgets or change which roles use a tool. That's their job, and it's in the
   client's log.
-* Tests use one server on one machine and a stand-in for the staff provider. It hasn't been used against AWS yet.
+* Tests use one server on one machine and a stand-in for the staff provider. Signing in from a laptop worked
+  on AWS on 2026-12-28, tried by hand.

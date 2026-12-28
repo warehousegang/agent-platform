@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Connect your terminal · Switchyard{% endblock %}
+{% block body %}
+<h1>Connect your terminal</h1>
+<p class="sub">The command line on this computer wants to act as you for one hour.</p>
+<p style="max-width:560px">It can fetch, test and change the settings of the clients you're assigned to. Continue only if you just ran <code>agentplatform login</code> yourself.</p>
+<form method="post" action="/terminal" class="actions">
+  <input type="hidden" name="port" value="{{ port }}">
+  <input type="hidden" name="challenge" value="{{ challenge }}">
+  <input type="hidden" name="state" value="{{ state }}">
+  <button type="submit">Connect it</button>
+  <a href="/fde">Cancel</a>
+</form>
+{% endblock %}

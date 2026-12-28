@@ -655,3 +655,42 @@ BEGIN
     EXECUTE format('REVOKE ALL ON platform.%I FROM app_runtime', t);
   END LOOP;
 END $$;
+
+-- ==== FAC-198: engineers manage live clients from the command line (ADR 0034) ====
+-- Control plane only. A one-time code that takes a sign-in from the browser to the terminal that asked for it.
+CREATE TABLE IF NOT EXISTS platform.terminal_codes (
+  code_hash  text PRIMARY KEY,
+  challenge  text NOT NULL,               -- only the terminal knows the answer
+  user_id    text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+
+-- A client's settings as an engineer proposed them, and how its tests went on them.
+CREATE TABLE IF NOT EXISTS platform.config_changes (
+  id         bigserial PRIMARY KEY,
+  tenant_id  text NOT NULL REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  proposed   jsonb NOT NULL,              -- users included
+  base       text NOT NULL,               -- the version the engineer started from. If it has changed, nothing is saved
+  changed    text[] NOT NULL,             -- which sections, for the log
+  save       boolean NOT NULL,            -- false when it's only a test
+  asked_by   text NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  waiting    boolean NOT NULL DEFAULT false,
+  outcome    text CHECK (outcome IN ('saved', 'passed', 'refused', 'failed')),  -- NULL while it runs
+  reasons    text[] NOT NULL DEFAULT '{}',
+  ended_at   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS config_changes_one_running
+  ON platform.config_changes (tenant_id) WHERE outcome IS NULL;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['terminal_codes','config_changes'] LOOP
+    EXECUTE format('ALTER TABLE platform.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE platform.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS control_plane ON platform.%I', t);
+    EXECUTE format('CREATE POLICY control_plane ON platform.%I TO %I USING (true) WITH CHECK (true)', t, current_user);
+    EXECUTE format('REVOKE ALL ON platform.%I FROM app_runtime', t);
+  END LOOP;
+END $$;

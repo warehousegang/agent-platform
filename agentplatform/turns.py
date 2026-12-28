@@ -22,6 +22,8 @@ _testing = threading.Lock()
 STILL_HERE_SECONDS = 30.0  # far less than the 15 minutes after which a test counts as cut off
 
 _MARK = {
+    "config_changes":
+        "UPDATE platform.config_changes SET waiting = %s, started_at = now() WHERE id = %s AND outcome IS NULL",
     "model_tests": "UPDATE platform.model_tests SET waiting = %s, started_at = now() WHERE id = %s AND outcome IS NULL",
     "new_clients": "UPDATE platform.new_clients SET waiting = %s, started_at = now() WHERE id = %s AND outcome IS NULL",
 }

@@ -34,4 +34,5 @@ changed what in the AWS account.
   An administrator of the account can still turn it off. Only a separate AWS account would prevent that.
 * **Not built:** a login for each engineer (IAM Identity Center), separate accounts, and deeper scans of each version.
 * **Checked:** the permissions and settings against a stand-in for AWS, and the release script against a stand-in for its
-  commands. No release has run against real AWS yet.
+  commands. The first real one ran on 2026-12-27 and moved both the app and the worker, in about nine minutes. Going
+  back after a version that fails has only been tried with stand-ins.

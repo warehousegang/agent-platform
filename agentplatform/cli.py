@@ -7,6 +7,11 @@
     agentplatform tool new erp_lookup --owner alex [--writes]
     agentplatform tool promote erp_lookup --reviewer sam   # experimental -> stable, every check must pass
     agentplatform catalog                       # reusable building blocks and who uses them
+
+On a running deployment, as the engineer you sign in as:
+
+    agentplatform login https://switchyard.example.com
+    agentplatform live list | pull <id> | check <id> | test <id> | push <id>
 """
 
 from __future__ import annotations
@@ -384,6 +389,10 @@ def main(argv: list[str] | None = None) -> int:
     t.set_defaults(fn=tool_promote)
 
     sub.add_parser("catalog", help="reusable building blocks and which clients use them").set_defaults(fn=catalog)
+
+    from . import live
+
+    live.add_commands(sub)
 
     base = sub.add_parser("baseline", help="time a person and the agent on the same invented documents"
                           ).add_subparsers(dest="cmd", required=True)

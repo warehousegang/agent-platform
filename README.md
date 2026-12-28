@@ -335,6 +335,19 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
 PDF and Word files, uploaded or attached to an email, are read in a process of the same kind, with no database either
 (`agentplatform/file_reader.py`, [ADR 0033](docs/adr/0033-pdf-and-word-files.md)).
 
+## Engineers and live clients
+
+An engineer changes a client on a running deployment from their terminal, signed in as themselves:
+
+```
+agentplatform login https://switchyard.example.com   # opens the browser
+agentplatform live pull elm-heating                  # its settings, as a file
+agentplatform live push elm-heating                  # runs its tests there, and uses the file if they pass
+```
+
+It goes through the site, so nothing outside needs the database, and it refuses to overwrite a change made there
+([ADR 0034](docs/adr/0034-live-clients-from-the-command-line.md)).
+
 ## Not built yet
 
 * **Reading scans and photos.** A PDF or Word file has to have text in it. One that doesn't is refused, or waits for a

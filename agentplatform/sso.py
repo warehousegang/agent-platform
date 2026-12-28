@@ -494,7 +494,8 @@ def _audit_sign_in(tenant_id: str, user_id: str, allowed: bool, reason: str, rol
 
 @router.get("/sso/callback", name="sso_callback")
 def sso_callback(request: Request, code: str = "", state: str = "", error: str = "",
-                 ap_sso: str | None = Cookie(default=None)):
+                 ap_sso: str | None = Cookie(default=None), ap_next: str | None = Cookie(default=None)):
+    from .terminal import NEXT, NEXT_COOKIE
     from .web import COOKIE
 
     _closed_in_demo()
@@ -513,9 +514,11 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
         raise HTTPException(exc.status, str(exc)) from exc
     log.info("sso sign-in: user %s tenant %s roles %s", user_id, tenant_id, roles)
     _audit_sign_in(tenant_id, user_id, True, "signed in through their identity provider", roles)
-    resp = RedirectResponse("/", status_code=303)
+    after = ap_next if tenant_id == PLATFORM and NEXT.match(ap_next or "") else "/"  # a terminal that's waiting
+    resp = RedirectResponse(after, status_code=303)
     resp.set_cookie(COOKIE, issue_user_token(user_id, tenant_id, roles, ttl=SESSION_TTL_SECONDS),
                     httponly=True, samesite="lax", secure=secure_cookies(request.url.scheme),
                     max_age=SESSION_TTL_SECONDS)
     resp.delete_cookie(BROWSER_COOKIE, path="/sso")
+    resp.delete_cookie(NEXT_COOKIE, path="/sso")
     return resp

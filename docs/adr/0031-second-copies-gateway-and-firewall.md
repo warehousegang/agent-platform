@@ -1,6 +1,6 @@
 # 31. Second copies, a NAT gateway and a web firewall on AWS
 
-**Status:** accepted. Not turned on in AWS yet.
+**Status:** accepted. All four turned on in AWS on 2026-12-27.
 
 ## Context
 The first version on AWS ([ADR 0020](0020-aws-first-slice.md)) was the cheapest that was safe: one copy of the app, one
@@ -42,5 +42,7 @@ Four settings in `infra/aws`, each off by default. Any of them can be turned off
 * There's still one region, and one copy of the worker unless `workers` is raised.
 * No alarm says that one of two copies is missing. `app-down` rings only when there are none.
 * The firewall's own request log is off, because it costs extra. AWS keeps samples of requests for three hours.
-* **Checked:** the Terraform against a stand-in for AWS, and the shared start against a real Postgres. Losing a zone, a
-  database switch and the rules on real traffic haven't been tried.
+* **Checked on real AWS:** one apply added all four, and afterwards a person signed in through the firewall and a document
+  reached Claude through the gateway.
+* **Checked only elsewhere:** the shared start, against a real Postgres. Losing a zone, a switch to the standby database
+  and an actual attack on the firewall haven't been tried.

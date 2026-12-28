@@ -32,7 +32,9 @@ whole run, a burst from one client took the site's capacity from everyone, and a
 In Terraform it's one setting, `workers`. At 0, the default, none of this is created.
 
 ## Consequences
-* **It hasn't run on AWS.** The tests use a stand-in for SQS that checks each call against the API's own definition.
+* **It ran on AWS on 2026-12-27:** one uploaded document went through SQS to the worker and completed in seconds. The
+  tests in CI use a stand-in for SQS that checks each call against the API's own definition. Retries, the dead-letter
+  queue and a worker that dies halfway have only been tried there.
   Fair turns are SQS's work, so the tests only show that each note names its client.
 * While AWS runs in demo mode it accepts no documents, so workers would have nothing to do. Turn them on with sign-in.
 * A worker does one run at a time and the number of workers is fixed. Each costs about $18 a month left running.

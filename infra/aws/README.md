@@ -45,6 +45,8 @@ After this, merging a pull request releases it, once the tests pass on main
    gh api repos/OWNER/NAME --jq '"release_from = \"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)\""'
    ```
 2. `terraform apply`, then `terraform output -raw release_role`.
+   An account can have only one connection to GitHub. If the apply says it already exists, use that one and apply again:
+   `terraform import 'aws_iam_openid_connect_provider.github[0]' arn:aws:iam::ACCOUNT:oidc-provider/token.actions.githubusercontent.com`
 3. In the repository's settings, under Secrets and variables, Actions, add a secret named `AWS_RELEASE_ROLE` with that value.
 
 From then on GitHub decides the version, and `image_tag` is ignored. Changes to the Terraform itself still need your own

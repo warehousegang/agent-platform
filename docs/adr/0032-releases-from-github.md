@@ -1,6 +1,6 @@
 # 32. Releases from GitHub, and a record of changes to the AWS account
 
-**Status:** accepted. Not turned on in AWS yet.
+**Status:** accepted. Both turned on in AWS on 2026-12-27.
 
 ## Context
 Every new version was built on a laptop and released with `terraform apply` ([ADR 0020](0020-aws-first-slice.md)). That's
@@ -25,7 +25,7 @@ changed what in the AWS account.
 
 ## Consequences
 * **Whoever can merge to main can run code as the app,** with the app's secrets and data. That was true before, but a person
-  on the laptop stood in between. Protecting the main branch on GitHub now matters more.
+  on the laptop stood in between. So main now takes only pull requests with passing tests, by a rule on GitHub.
 * The repository is public, and so are the job's logs. The script hides the account's number and prints no settings.
 * A version that needs a Terraform change still needs an apply, before the merge.
 * If only the workers fail to start, the app stays on the new version and they stay on the last. The job is red until

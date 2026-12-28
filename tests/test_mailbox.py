@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.error
 from email.message import EmailMessage
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,7 +161,9 @@ def test_only_our_own_function_can_deliver_mail(box, monkeypatch):
     cfg, to = box()
     raw, now = json.dumps(mail(to)).encode(), int(time.time())
     assert post(mail(to), key="wrong" * 10).status_code == 401
-    assert post(mail(to), at=now - 301).status_code == post(mail(to), at=now + 301).status_code == 401
+    with monkeypatch.context() as m:  # the server's clock stands still, or a slow second would let the later one in
+        m.setattr(mailbox, "time", SimpleNamespace(time=lambda: now))
+        assert post(mail(to), at=now - 301).status_code == post(mail(to), at=now + 301).status_code == 401
     good = dict(handler.request_for(raw, KEY, now).headers)
     web = TestClient(app)
     assert web.post("/v1/mail", content=raw.replace(b"ana@", b"eve@"), headers=good).status_code == 401

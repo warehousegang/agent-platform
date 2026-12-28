@@ -590,3 +590,19 @@ file = "agentplatform/client_files.py"
 find = "if row and run_number < row[\"run_number\"]:"
 replace = "if False:"
 test = "tests/test_live_client_files.py::test_an_old_job_run_again_changes_nothing"
+
+[[break]]
+guarantee = "FDE console"
+name = "a tool is approved on a version nobody tested"
+file = "agentplatform/promotion.py"
+find = "if not re.fullmatch(r\"[0-9a-f]{40}\", commit):"
+replace = "if False:"
+test = "tests/test_tool_approval.py::test_a_version_github_did_not_test_cannot_pass"
+
+[[break]]
+guarantee = "FDE console"
+name = "whoever built a tool approves it on the site"
+file = "agentplatform/web.py"
+find = "promote(name, reviewer.user_id, tested_before_release)"
+replace = "promote(name, \"someone\", tested_before_release)"
+test = "tests/test_tool_approval.py::test_whoever_built_it_cannot_approve_it"

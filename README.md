@@ -287,7 +287,8 @@ connectors:
 `agentplatform tool promote <name> --reviewer <id>` moves a connector to stable only if its
 contract tests pass, a live client uses it with no leaks in its latest evals, its module docstring
 has a README section, and the reviewer isn't the owner. Every review goes on an append-only record
-shown on `/fde/catalog`. See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
+shown on `/fde/catalog`. On a running site an admin does it from `/admin/tools`, signed in as themselves, and only on a
+version GitHub tested and released ([ADR 0036](docs/adr/0036-approving-a-tool-on-the-site.md)). See [ADR 0008](docs/adr/0008-connector-promotion.md) and the connector's
 docstring.
 
 ## Working on this repo with coding agents

@@ -71,7 +71,8 @@ def version(cfg: TenantConfig) -> str:
 
 def read(conn, client_id: str) -> TenantConfig | None:
     row = conn.execute(
-        """SELECT t.config, coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'roles', u.roles))
+        """SELECT t.config, coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'roles', u.roles)
+                                                   ORDER BY u.id)
                   FILTER (WHERE u.id IS NOT NULL), '[]') AS users
              FROM platform.tenants t LEFT JOIN platform.users u ON u.tenant_id = t.id
             WHERE t.id = %s AND coalesce(t.config->>'kind', 'client') = 'client' GROUP BY t.id""",

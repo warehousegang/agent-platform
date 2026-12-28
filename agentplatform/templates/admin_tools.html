@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Tools · Switchyard{% endblock %}
+{% block body %}
+<h1>Tools to approve</h1>
+<p class="sub">An engineer builds a tool for one client. Once it has proved itself there, an admin approves it for every client.
+  All four checks have to pass, and whoever built it can't approve it.</p>
+{% if problems %}<div class="callout" role="alert"><div><strong>Not approved. The review is on the record.</strong><ul style="margin:8px 0 0; padding-left:20px">
+  {% for x in problems %}<li>{{ x }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% for t in tools %}
+<section style="margin-top:32px">
+  <h2><code>{{ t.name }}</code> <span class="pill needs_review">experimental</span></h2>
+  <p class="sub">{{ t.description }} Built by {{ t.owner }}.</p>
+  <table class="plain"><tr><th>Check</th><th>Result</th><th>Why</th></tr>
+  {% for c in t.checks %}<tr><td>{{ c.label }}</td>
+    <td><span class="pill {{ 'completed' if c.passed else 'needs_review' }}">{{ "passed" if c.passed else "not yet" }}</span></td>
+    <td class="sub">{{ c.detail }}</td></tr>{% endfor %}
+  </table>
+  {% if not demo and t.checks|rejectattr("passed")|list|length == 0 %}
+  <form method="post" action="/admin/tools/{{ t.name }}"><div class="actions" style="margin:16px 0 0"><button type="submit">Approve for every client</button></div></form>
+  {% endif %}
+</section>
+{% else %}<p>Nothing is waiting. Every tool is approved.</p>
+{% endfor %}
+{% if reviews %}<h2 style="margin-top:40px">Reviews so far</h2>
+<table class="plain"><tr><th>When</th><th>Tool</th><th>Outcome</th><th>Built by</th><th>Reviewed by</th></tr>
+  {% for r in reviews %}<tr><td>{{ r.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</td><td><code>{{ r.tool }}</code></td>
+    <td><span class="pill {{ 'completed' if r.outcome == 'promoted' else 'needs_review' }}">{{ "approved" if r.outcome == "promoted" else "not approved" }}</span></td>
+    <td>{{ r.owner }}</td><td>{{ r.reviewer }}</td></tr>{% endfor %}
+</table>{% endif %}
+{% endblock %}

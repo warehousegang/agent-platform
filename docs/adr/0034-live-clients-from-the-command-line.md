@@ -28,7 +28,8 @@ The older `client check, sync, eval` stay as they are, for a database on the eng
 
 ## Consequences
 * Adding a client still happens on the site's form. The command line changes clients that exist.
-* Settings that one engineer can't change have no route yet, except sign-in. Reviewed files in a private repo are next.
+* Settings that one engineer can't change go through the client's file on GitHub
+  ([ADR 0035](0035-client-settings-in-github.md)), except sign-in, which an admin approves on the site.
 * An engineer can still raise a client's budgets or change which roles use a tool. That's their job, and it's in the
   client's log.
 * Tests use one server on one machine and a stand-in for the staff provider. It hasn't been used against AWS yet.

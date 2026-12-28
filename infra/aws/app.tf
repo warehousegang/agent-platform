@@ -125,6 +125,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "CLIENT_MODEL", value = var.bedrock_models[0] }, # what an engineer can move a client to
       ] : [], var.mail_domain == "" ? [] : [
       { name = "MAIL_DOMAIN", value = var.mail_domain },
+      ], var.clients_repo == "" ? [] : [
+      { name = "PLATFORM_CLIENT_FILES", value = var.clients_repo },
       ], local.demo ? [] : [
       { name = "PLATFORM_STAFF", value = jsonencode({
         sso    = { issuer = var.staff.issuer, client_id = var.staff.client_id }

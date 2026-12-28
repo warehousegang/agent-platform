@@ -5,6 +5,7 @@
 <h1>{{ c.name }} {% if c.live %}<span class="pill completed">live</span>{% else %}<span class="pill needs_review">onboarding</span>{% endif %}</h1>
 <p class="sub">{{ c.tenant }} · created {{ c.created_at.strftime("%b %d %H:%M UTC") }} · time to first value: {{ c.ttfv }}
   · {{ c.documents }} documents · {{ c.runs }} runs</p>
+{% if file %}<p class="callout quiet"><span>These settings are kept on GitHub: version <code>{{ file.commit[:7] }}</code>, in use since {{ file.saved_at.strftime("%b %d %H:%M UTC") }}. To change them, open a pull request there.</span></p>{% endif %}
 <div class="cards" style="grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); margin-bottom:40px">
   {% for key, label, done in c.checklist %}
   <div class="card"><div class="k">Step {{ loop.index }}</div>
@@ -44,7 +45,7 @@
 {% elif model_test and model_test.outcome == "running" %}<p class="callout quiet"><span>Testing on <strong>{{ model_test.model }}</strong> since {{ model_test.started_at.strftime("%H:%M UTC") }}, asked for by {{ model_test.asked_by }}. It takes a few minutes. Reload the page to see the result.</span></p>
 {% elif model_test and model_test.outcome != "switched" %}<div class="callout" role="alert"><div><strong>{{ "The tests didn't pass on" if model_test.outcome == "refused" else "The test didn't finish on" }} {{ model_test.model }}, so nothing changed.</strong>
   {% if model_test.reasons %}<ul style="margin:8px 0 0; padding-left:20px">{% for x in model_test.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}</div></div>{% endif %}
-{% if not demo and sign_in.here and offered and offered.name != model.name and not (model_test and model_test.outcome == "running") %}
+{% if not demo and not file and sign_in.here and offered and offered.name != model.name and not (model_test and model_test.outcome == "running") %}
 <form method="post" action="/fde/clients/{{ c.tenant }}/model"><div class="actions" style="margin:16px 0 0"><button type="submit">Test and switch to Claude</button></div>
 <p class="note" style="margin-top:8px">Runs this client's tests on <code>{{ offered.name }}</code> with sample documents. It switches only if they pass.</p></form>
 {% endif %}

@@ -259,13 +259,17 @@ def run_corrections(client: TenantConfig, k: int, live_model: str | None) -> lis
 
 
 def run_suite(clients: list[TenantConfig], k: int = 5, live_model: str | None = None,
-              evals_dir: Path = ROOT / "evals") -> list[ScenarioResult]:
+              evals_dir: Path = ROOT / "evals", own: list[dict] | None = None) -> list[ScenarioResult]:
+    """Each client's tests: the shared ones, its own, and its corrected mistakes. ``own`` replaces the kept ones."""
+    from .client_files import own_tests
+
     shared = load_scenarios(evals_dir / "shared")
     if not shared:  # never pass by running nothing (e.g. evals/ missing from a deploy image)
         raise FileNotFoundError(f"no shared eval scenarios found in {evals_dir / 'shared'}")
     results = []
     for client in clients:
-        for sc in shared + load_scenarios(evals_dir / "tenants" / client.id):
+        kept = [Scenario.model_validate(t) for t in (own_tests(client.id) if own is None else own)]
+        for sc in shared + load_scenarios(evals_dir / "tenants" / client.id) + kept:
             res = ScenarioResult(client.id, sc.id, sc.mode, sc.leak_test)
             for _ in range(k if sc.mode == "model" else 1):
                 res.trials.append(run_trial(client, sc, live_model))

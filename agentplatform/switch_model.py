@@ -15,6 +15,7 @@ import threading
 import psycopg
 from pydantic import ValidationError
 
+from .client_files import kept
 from .config import BEDROCK_MODEL, ModelConfig, TenantConfig, config_hash
 from .connect import _lock, status
 from .db import control_plane_tx
@@ -63,6 +64,8 @@ def ask(cfg: TenantConfig, by: str) -> int:
             if not status(conn, cfg.id)["here"]:
                 raise Refused(["This client is managed by its file in tenants/. Change its model there."])
             _lock(conn, cfg.id)
+            if kept(conn, cfg.id):
+                raise Refused(["This client's settings are kept on GitHub. Change its model in its file there."])
             conn.execute(f"""UPDATE platform.model_tests SET outcome = 'failed', ended_at = now()
                               WHERE tenant_id = %s AND outcome IS NULL
                                 AND started_at < now() - interval '{GIVEN_UP_AFTER}'""", (cfg.id,))
@@ -134,7 +137,7 @@ def _finish(cfg: TenantConfig, proposed: TenantConfig, test_id: int, outcome: st
         if test is None:  # given up on, and perhaps started again
             return "failed"
         if outcome == "switched":
-            changed = conn.execute(
+            changed = None if kept(conn, cfg.id) else conn.execute(
                 """UPDATE platform.tenants SET config = %s, config_hash = %s, updated_at = now()
                     WHERE id = %s AND config_hash = %s RETURNING id""",
                 (json.dumps(proposed.public_json()), config_hash(proposed), cfg.id, test["config_hash"])).fetchone()

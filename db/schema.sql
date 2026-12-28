@@ -694,3 +694,24 @@ BEGIN
     EXECUTE format('REVOKE ALL ON platform.%I FROM app_runtime', t);
   END LOOP;
 END $$;
+
+-- ==== FAC-199: a client's settings kept in a GitHub repo (ADR 0035) ====
+-- A client with a row here belongs to its file: the site and the command line leave its settings alone.
+CREATE TABLE IF NOT EXISTS platform.client_files (
+  tenant_id  text PRIMARY KEY REFERENCES platform.tenants(id) ON DELETE CASCADE,
+  digest     text NOT NULL,               -- of the file and its tests, to tell when the repo has moved on
+  tests      jsonb NOT NULL DEFAULT '[]', -- the client's own tests, used whenever it's tested
+  commit     text NOT NULL,
+  run_number bigint NOT NULL,             -- running an old job again must not bring back old settings
+  saved_at   timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE platform.config_changes ADD COLUMN IF NOT EXISTS tests jsonb;  -- NULL means the ones it already has
+ALTER TABLE platform.config_changes ADD COLUMN IF NOT EXISTS file jsonb;   -- which commit it came from, if any
+ALTER TABLE platform.client_files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform.client_files FORCE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  EXECUTE 'DROP POLICY IF EXISTS control_plane ON platform.client_files';
+  EXECUTE format('CREATE POLICY control_plane ON platform.client_files TO %I USING (true) WITH CHECK (true)', current_user);
+END $$;
+REVOKE ALL ON platform.client_files FROM app_runtime;

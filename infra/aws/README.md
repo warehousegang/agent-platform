@@ -58,6 +58,43 @@ last ten. The database isn't taken back, and the next merge releases the newest 
 **To stop releases,** delete the secret. To go back to releasing by hand, set `image_tag` to the version that's running,
 remove `release_from` and apply.
 
+## Clients' settings in GitHub
+
+A private repository can hold clients' settings and their own tests
+([ADR 0035](../../docs/adr/0035-client-settings-in-github.md)). It costs nothing on AWS. The site has to be real first.
+
+1. Get GitHub's numbers for that repository, put them in `terraform.tfvars`, and `terraform apply`:
+
+   ```bash
+   gh api repos/OWNER/CLIENTS --jq '"clients_repo = \"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)\""'
+   ```
+2. In that repository, add `.github/workflows/clients.yml`:
+
+   ```yaml
+   name: clients
+   on:
+     pull_request:
+     push:
+       branches: [main]
+   permissions:
+     contents: read
+     id-token: write     # lets GitHub sign who this job is. There is no password
+   concurrency:
+     group: clients-${{ github.ref }}
+   jobs:
+     clients:
+       runs-on: ubuntu-latest
+       timeout-minutes: 60
+       steps:
+         - uses: actions/checkout@v4
+         - uses: actions/setup-python@v5
+           with:
+             python-version: "3.12"
+         - run: pip install "git+https://github.com/OWNER/NAME"
+         - run: agentplatform live repo https://YOUR-SITE ${{ github.event_name == 'push' && '--save' || '' }}
+   ```
+3. Fetch a client into it with `agentplatform live pull CLIENT --dir .`, and open a pull request with that file unchanged.
+
 ## Who changed what in AWS
 
 `audit_trail = true` in `terraform.tfvars` records every change to the AWS account, in every region, for a year. Expect

@@ -35,7 +35,7 @@ The public demo shows the list and both forms, and refuses every write.
 * The gate runs inside the request, with one trial per scenario and the offline model. It takes a few seconds here.
   It says nothing about how a real model does with this client.
 * The agent also runs inside the request, so the person waits. A queue is the next step.
-* Only plain text and saved emails can be read. PDF and Word files are refused with a message, not misread.
+* Only plain text and saved emails could be read at first. [ADR 0033](0033-pdf-and-word-files.md) added PDF and Word.
 * A new client's staff can't sign in with a password or a link. They need their identity provider in the config
   (ADR 0010), which the form doesn't ask for yet, or a token from the command line. An engineer can't sign in for
   them, because that would show the engineer the client's data.

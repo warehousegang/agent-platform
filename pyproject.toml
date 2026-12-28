@@ -13,6 +13,7 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "pyjwt[crypto]>=2.9",  # RS256/ES256 for client identity providers (ADR 0010)
   "webauthn>=3.1",             # passkeys for clients without a provider (ADR 0029)
+  "pypdf>=7.4",                # the text of PDF files, read in a process of its own (ADR 0033)
   "pyyaml>=6",
   "pydantic>=2.7",
   "anthropic>=2.0",

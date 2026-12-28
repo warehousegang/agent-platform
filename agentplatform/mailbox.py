@@ -9,6 +9,7 @@ Nothing in the mail is trusted. Unless every check passes it's held for a person
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -22,6 +23,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 
+from . import files
 from .config import TenantConfig
 from .db import tenant_tx
 from .identity import Principal
@@ -47,6 +49,7 @@ MAIL_PER_HOUR = 60     # per client, that go straight to the agent. The rest wai
 MAX_HELD = 500         # per client, waiting. Beyond that mail is dropped here; the original stays in S3 for 30 days
 MAX_SENDERS = 200
 SIGNED_SECONDS = 300   # how old a signed request may be
+MAX_POST = 8_000_000   # for mail that brings files, which take a third more room when sent as text
 MAIL_TEXT = MAX_TEXT - 3000  # leaves room for the From, Subject and attachment lines
 
 TAG = "abcdefghijkmnpqrstuvwxyz23456789"  # 12 of these: about 59 bits
@@ -74,6 +77,13 @@ class Verdicts(BaseModel, extra="forbid"):
     dmarc: str = ""  # the From address is really from its domain
 
 
+class MailFile(BaseModel, extra="forbid"):
+    """A PDF or Word file that came with the mail. Without data it was more than one mail may bring."""
+
+    name: str = Field(max_length=400)
+    data: str = ""  # base64
+
+
 class MailIn(BaseModel, extra="forbid"):
     recipient: str = Field(max_length=400)
     message_id: str = Field(min_length=1, max_length=2000)
@@ -81,6 +91,7 @@ class MailIn(BaseModel, extra="forbid"):
     subject: str = Field(default="", max_length=2000)
     text: str = ""
     attachments: list[str] = Field(default=[], max_length=100)
+    files: list[MailFile] = Field(default=[], max_length=20)
     verdicts: Verdicts
 
 
@@ -144,7 +155,7 @@ def _find(recipient: str) -> tuple[TenantConfig, dict] | None:
     return (cfg, box) if usable and match else None
 
 
-def reasons_to_hold(box: dict, mail: MailIn) -> list[str]:
+def reasons_to_hold(box: dict, mail: MailIn, text: str, problems: list[str]) -> list[str]:
     """Why a person has to look first. Empty means it may go to the agent."""
     sender = mail.sender.strip().lower()
     why = []
@@ -156,25 +167,62 @@ def reasons_to_hold(box: dict, mail: MailIn) -> list[str]:
         why.append("We couldn't confirm who really sent it")
     if not box["anyone"] and not {sender, "@" + sender.rpartition("@")[2]} & set(box["senders"]):
         why.append("The sender isn't on your list")
-    if not mail.text.strip():
+    why += problems
+    if not text.strip():
         why.append("It has no text the agent can read")
-    if len(mail.text) > MAIL_TEXT:
+    if len(text) > MAIL_TEXT:
         why.append("It's too long, so the end was cut off")
     return why
 
 
-def _as_message(mail: MailIn) -> Message:
-    def clean(s: str) -> str:
-        return s.replace("\x00", "").encode("utf-8", "replace").decode()
+def _clean(s: str) -> str:
+    return s.replace("\x00", "").encode("utf-8", "replace").decode()
 
-    text = clean(mail.text).strip()[:MAIL_TEXT] or "(no text)"
-    if mail.attachments:
-        names = ", ".join(" ".join(clean(a).split())[:80] for a in mail.attachments[:20])
-        text += f"\n\nAttachments, not read: {names}"
-    m = _message("x", clean(mail.sender), clean(mail.subject)[:300], text, len(mail.attachments))
-    # Over everything the sender controls, so nobody can take the id of someone else's mail.
-    seen = json.dumps([mail.message_id, mail.sender, mail.subject, mail.text])
-    m.message_id = "mail:" + hashlib.sha256(seen.encode()).hexdigest()
+
+def _name(s: str) -> str:
+    return " ".join(_clean(s).split())[:80]
+
+
+def _identity(mail: MailIn) -> str:
+    """Over everything the sender controls, so nobody can take the id of someone else's mail."""
+    seen = [mail.message_id, mail.sender, mail.subject, mail.text]
+    if mail.files:  # left out without files, so mail from before they were read keeps its id
+        seen.append([[f.name, hashlib.sha256(f.data.encode()).hexdigest()] for f in mail.files])
+    return "mail:" + hashlib.sha256(json.dumps(seen).encode()).hexdigest()
+
+
+def _with_files(mail: MailIn) -> tuple[str, list[str], list[str]]:
+    """The mail's text followed by its files' text, what couldn't be read and why, and the names left unread."""
+    parts, problems, unread = [_clean(mail.text).strip()], [], []
+    known = {f.name for f in mail.files}
+    if mail.verdicts.virus != "PASS":  # nothing in it is opened, and it's held for that already
+        return parts[0], problems, [f.name for f in mail.files] + [a for a in mail.attachments if a not in known]
+    sent = [f for f in mail.files if f.data]
+    answers = dict(zip(map(id, sent), files.read_files([(f.name, _decode(f.data)) for f in sent]), strict=True))
+    for f in mail.files:
+        got = answers.get(id(f)) or files.Read(problem="the files are too big, or there are too many")
+        if got.problem:
+            problems.append(f"We couldn't read {_name(f.name)}: {got.problem}")
+            unread.append(f.name)
+        else:
+            parts.append(f"Attached file: {_name(f.name)}\n\n{got.text.strip()}")
+    unread += [a for a in mail.attachments if a not in known]
+    return "\n\n".join(p for p in parts if p), problems, unread
+
+
+def _decode(data: str) -> bytes:
+    try:
+        return base64.b64decode(data, validate=True)
+    except ValueError:
+        return b""  # the reader will say it isn't a PDF or Word file
+
+
+def _as_message(mail: MailIn, text: str, unread: list[str]) -> Message:
+    text = text[:MAIL_TEXT] or "(no text)"
+    if unread:
+        text += f"\n\nAttachments, not read: {', '.join(_name(a) for a in unread[:20])}"
+    m = _message("x", _clean(mail.sender), _clean(mail.subject)[:300], text, len(mail.attachments))
+    m.message_id = _identity(mail)
     return m
 
 
@@ -202,13 +250,22 @@ def receive(mail: MailIn) -> str:
         log.warning("mail for an address that isn't in use")
         return "no such address"
     cfg, box = found
-    m = _as_message(mail)
+    message_id = _identity(mail)
     with tenant_tx(cfg.id) as conn:
-        if conn.execute("SELECT 1 FROM platform.held_mail WHERE message_id = %s", (m.message_id,)).fetchone():
+        if conn.execute("SELECT 1 FROM platform.held_mail WHERE message_id = %s", (message_id,)).fetchone():
             return "held"  # delivered again. If a person discarded it, it stays discarded
-        taken = conn.execute("SELECT 1 FROM platform.ingests WHERE message_id = %s", (m.message_id,)).fetchone()
+        taken = conn.execute("""SELECT d.title, d.body FROM platform.ingests i
+                                  JOIN platform.documents d ON d.id = i.document_id
+                                 WHERE i.message_id = %s""", (message_id,)).fetchone()
         user = conn.execute("SELECT roles FROM platform.users WHERE id = %s", (box["run_as"],)).fetchone()
-    reasons = [] if taken else reasons_to_hold(box, mail)  # one already taken may be here to finish its run
+    if taken:  # it may be here to finish its run. Its files were read the first time
+        m, reasons = Message(message_id, taken["title"], taken["body"]), []
+    else:
+        try:
+            text, problems, unread = _with_files(mail)
+        except files.Busy:
+            raise HTTPException(503, "too many files are being read", headers={"Retry-After": "60"}) from None
+        m, reasons = _as_message(mail, text, unread), reasons_to_hold(box, mail, text, problems)
     if user is None or not set(user["roles"]) & set(cfg.roles.get("ingest_documents", [])):
         if taken:
             return "taken"
@@ -296,15 +353,15 @@ def _check_signature(at: str, digest: str, signature: str) -> None:
 
 @router.post("/v1/mail")
 async def mail(request: Request, x_mail_time: str = Header(default=""), x_mail_digest: str = Header(default=""),
-               x_mail_signature: str = Header(default="")) -> dict:
+               x_mail_signature: str = Header(default=""), x_mail_files: str = Header(default="")) -> dict:
     if demo_mode() or not domain():
         raise HTTPException(404, "this site doesn't take email")
     _check_signature(x_mail_time, x_mail_digest, x_mail_signature)
-    raw = b""
+    raw, limit = b"", MAX_POST if x_mail_files else MAX_BYTES
     async for chunk in request.stream():
         raw += chunk
-        if len(raw) > MAX_BYTES:
-            raise HTTPException(413, f"the request is over {MAX_BYTES} bytes")
+        if len(raw) > limit:
+            raise HTTPException(413, f"the request is over {limit} bytes")
     if not hmac.compare_digest(hashlib.sha256(raw).hexdigest().encode(), x_mail_digest.encode()):
         raise HTTPException(401, "invalid signature")
     try:

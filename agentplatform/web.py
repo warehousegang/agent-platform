@@ -45,7 +45,7 @@ CLIENT_NAV = [("Overview", "/tenant"), ("Documents", "/documents"), ("Review", "
 FDE_NAV = [("My clients", "/fde"), ("Add a client", "/fde/new-client"), ("Building blocks", "/fde/catalog")]
 ADMIN_NAV = [("Portfolio", "/admin")]
 CHART_WEEKS = 8
-MAX_FORM_BYTES = 1_100_000  # one uploaded file and the fields around it
+MAX_FORM_BYTES = 5_100_000  # one uploaded file and the fields around it
 
 
 def _page_principal(token: str | None) -> Principal | None:
@@ -496,7 +496,7 @@ async def add_document(request: Request, ap_session: str | None = Cookie(default
     # Checked before the body is read, so nobody can fill the disk with a file this will refuse.
     length = request.headers.get("content-length", "")
     if not length.isdecimal() or int(length) > MAX_FORM_BYTES:
-        raise HTTPException(413, "the file is over 1 MB")
+        raise HTTPException(413, "the file is over 5 MB")
     async with request.form(max_files=1, max_fields=60) as form:
         title, body = str(form.get("title") or ""), str(form.get("body") or "")
         file, roles = form.get("file"), [str(r) for r in form.getlist("roles")]
@@ -504,27 +504,41 @@ async def add_document(request: Request, ap_session: str | None = Cookie(default
         if raw:
             if body.strip():
                 raise HTTPException(422, "choose a file or paste the text, not both")
-            name, body = _read_file(file.filename, raw)
+            name, body = await run_in_threadpool(_read_file, file.filename, raw)
             title = title.strip() or name
     document = await run_in_threadpool(upload, p, title, body, roles)
     return RedirectResponse(f"/documents/{document}", status_code=303)
 
 
 def _read_file(filename: str, raw: bytes) -> tuple[str, str]:
-    """A title and the text of an uploaded file: plain text, or a saved email."""
-    from .ingest import parse
+    """A title and the text of an uploaded file: PDF, Word, plain text, or a saved email."""
+    from . import files
+    from .ingest import MAX_BYTES, parse
+
+    title = Path(filename.replace("\\", "/")).stem[:200]
+    if files.looks_readable(filename, raw):
+        try:
+            got = files.read_files([(filename, raw)])[0] if len(raw) <= files.MAX_FILE_BYTES else None
+        except files.Busy:
+            raise HTTPException(503, "too many files are being read right now. Try again in a minute") from None
+        if got is None:
+            raise HTTPException(413, "the file is over 5 MB")
+        if got.problem:
+            raise HTTPException(415, f"we couldn't read the file: {got.problem}")
+        return title, got.text
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "a text file or saved email may be up to 1 MB")
 
     if filename.lower().endswith(".eml"):
         m = parse("message/rfc822", raw)
         return m.title, m.body
     try:
         text = raw.decode("utf-8-sig")
-        if raw.startswith(b"%PDF") or "\x00" in text:
+        if "\x00" in text:
             raise ValueError
     except ValueError:
-        raise HTTPException(415, "only plain text and saved emails (.eml) can be read so far; "
-                                 "for a PDF or Word file, paste its text") from None
-    return Path(filename.replace("\\", "/")).stem[:200], text
+        raise HTTPException(415, "only PDF, Word (.docx), plain text and saved emails (.eml) can be read") from None
+    return title, text
 
 
 @router.get("/documents/{document_id}", response_class=HTMLResponse)

@@ -175,6 +175,10 @@ and $0.40 a month for the key. It needs `staff`, and an `image_tag` built after 
    Change nothing that's already there. AWS usually sees them within the hour.
 3. A manager at the client opens **Documents**, then **Email settings**, and turns it on. That shows the address.
 
+PDF and Word attachments need both halves: a version of the app that reads them, and `terraform apply` for the function
+that sends them along. Release the app first. An older app refuses mail that brings files, and the queue tries again
+later.
+
 An account has one active set of SES receipt rules in each region, and this makes ours the active one.
 
 ## The state file

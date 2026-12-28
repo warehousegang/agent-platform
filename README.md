@@ -332,12 +332,18 @@ runs out of memory is killed, and the run ends as `failed` with the reason in th
 tools; it is not a boundary for untrusted code. [ADR 0007](docs/adr/0007-sandboxed-tool-workers.md)
 covers what is enforced and the microVM or managed-sandbox step that untrusted code tools need.
 
+PDF and Word files, uploaded or attached to an email, are read in a process of the same kind, with no database either
+(`agentplatform/file_reader.py`, [ADR 0033](docs/adr/0033-pdf-and-word-files.md)).
+
 ## Not built yet
+
+* **Reading scans and photos.** A PDF or Word file has to have text in it. One that doesn't is refused, or waits for a
+  person if it came by email.
 
 * **Automatic checks against real email and real devices.** Both worked when tried by hand on AWS on 2026-12-27: one
   email from a real mailbox became a document and was handled by Claude, and one person signed in with a passkey made on
   a laptop. CI still uses stand-ins for SES, S3, Lambda and the device
-  ([ADR 0028](docs/adr/0028-documents-by-email.md), [ADR 0029](docs/adr/0029-passkeys.md)). PDF attachments aren't read.
+  ([ADR 0028](docs/adr/0028-documents-by-email.md), [ADR 0029](docs/adr/0029-passkeys.md)).
 * **More workers when it's busy.** One document went through the real queue on AWS on 2026-12-27, tried by hand. CI uses a
   stand-in ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and

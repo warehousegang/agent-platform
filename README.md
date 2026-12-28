@@ -338,8 +338,8 @@ covers what is enforced and the microVM or managed-sandbox step that untrusted c
   email from a real mailbox became a document and was handled by Claude, and one person signed in with a passkey made on
   a laptop. CI still uses stand-ins for SES, S3, Lambda and the device
   ([ADR 0028](docs/adr/0028-documents-by-email.md), [ADR 0029](docs/adr/0029-passkeys.md)). PDF attachments aren't read.
-* **The queue on real AWS.** It's built and tested against a stand-in, and hasn't run on SQS yet
-  ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
+* **More workers when it's busy.** One document went through the real queue on AWS on 2026-12-27, tried by hand. CI uses a
+  stand-in ([ADR 0023](docs/adr/0023-queue-and-workers.md)). The number of workers doesn't change by itself.
 * **Automatic checks against the real Okta and Bedrock.** Both worked when tried by hand on AWS on 2026-12-27: staff and
   one client's manager signed in through two Okta organizations, and that client passed its tests on Claude and had one
   document handled. CI still uses stand-ins ([ADR 0024](docs/adr/0024-claude-through-bedrock.md),

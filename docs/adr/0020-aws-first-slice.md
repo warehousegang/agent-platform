@@ -15,7 +15,7 @@ there, for a small monthly bill, without changing Railway or loosening any guara
 * **The app has to know it's behind a proxy.** The last hop is plain http, so `PLATFORM_PUBLIC_URL` now decides
   whether cookies are marked secure. The demo's per-visitor cap uses the address header CloudFront sets
   (`VISITOR_ADDRESS_HEADER`), because a visitor can write their own `X-Forwarded-For`.
-* **No NAT gateway.** It would cost about $33 a month. The app has a public address for outgoing calls instead, and its
+* **No NAT gateway** (now a setting, [ADR 0031](0031-second-copies-gateway-and-firewall.md)). It would cost about $33 a month. The app has a public address for outgoing calls instead, and its
   security group lets in only the load balancer.
 * **Row-level security on RDS.** The RDS master user isn't a superuser. It owns the schema, creates `app_runtime`, and
   the app still refuses to start if `app_runtime` could bypass row-level security.
@@ -31,7 +31,7 @@ there, for a small monthly bill, without changing Railway or loosening any guara
 * One copy means a few minutes offline if a zone or the database fails. The app's own updates overlap, so they don't.
 * CloudFront's free address accepts older TLS versions. A custom domain would fix that.
 * The app holds the owner's login as well as its own, as on Railway. Splitting the control plane out is separate work.
-* The visitor cap and the daily cap are still in memory, so they'd have to move before a second copy.
+* The visitor cap and the daily cap are still in memory, so they'd have to move before a second copy of the demo.
 * Deleting everything is one command, and it deletes the database too. That's right for invented data only.
 * **Not built:** SQS, sign-in through a real identity provider, separate AWS accounts, email intake, a firewall (WAF).
 * **Checked on real AWS:** the first apply made all 51 resources, and the app started on Fargate against RDS. It only

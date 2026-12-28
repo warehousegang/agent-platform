@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import psycopg
@@ -62,13 +64,29 @@ def runtime_dsn_from_owner(owner_dsn: str, password: str, role: str = "app_runti
     return urlunsplit(parts._replace(netloc=f"{role}:{quote(password, safe='')}@{host}"))
 
 
-def prepare() -> None:
-    from .db import apply_schema
+@contextmanager
+def _one_at_a_time(owner: str) -> Iterator[None]:
+    """Copies of the app that start together take turns, or all but one fail on the same schema change (ADR 0031).
 
+    Postgres lets go of the lock when its connection ends, so a copy that dies here doesn't hold up the next.
+    """
+    with psycopg.connect(owner, autocommit=True) as conn:
+        conn.execute("SELECT pg_advisory_lock(hashtextextended('switchyard start', 0))")
+        yield
+
+
+def prepare() -> None:
     check_signing_secret()
     owner = os.environ.get("OWNER_DATABASE_URL")
     if not owner:
         raise UnsafeConfig("OWNER_DATABASE_URL is not set")
+    with _one_at_a_time(owner):
+        _prepare_database(owner)
+
+
+def _prepare_database(owner: str) -> None:
+    from .db import apply_schema
+
     apply_schema()
     if not os.environ.get("DATABASE_URL"):
         password = os.environ.get("APP_RUNTIME_PASSWORD", "")

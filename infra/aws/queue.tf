@@ -155,9 +155,9 @@ resource "aws_ecs_service" "worker" {
   }
 
   network_configuration {
-    subnets          = aws_subnet.public[*].id
+    subnets          = local.app_subnets
     security_groups  = [aws_security_group.worker[0].id]
-    assign_public_ip = true # the way out, as for the app. Nothing can connect to it
+    assign_public_ip = !var.nat_gateway # the way out, as for the app. Nothing can connect to it
   }
 
   depends_on = [

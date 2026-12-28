@@ -48,6 +48,40 @@ variable "app_cpu" {
   }
 }
 
+variable "app_copies" {
+  description = "Copies of the web app, spread over two zones. With 2, one can fail while the other keeps answering."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = contains([1, 2, 3, 4], var.app_copies)
+    error_message = "Use 1 to 4. The database is small, and every copy connects to it."
+  }
+
+  validation {
+    condition     = var.app_copies == 1 || var.staff != null
+    error_message = "More copies need staff: the demo counts each visitor's runs in memory, so every copy would allow the full number."
+  }
+}
+
+variable "standby_database" {
+  description = "Keeps a second copy of the database in the other zone, which takes over if the first fails."
+  type        = bool
+  default     = false
+}
+
+variable "nat_gateway" {
+  description = "Takes the public addresses off the app and the workers. They then go out through one NAT gateway."
+  type        = bool
+  default     = false
+}
+
+variable "firewall" {
+  description = "Puts a web firewall (AWS WAF) in front of the site: AWS's own rules, and a limit on requests from one address."
+  type        = bool
+  default     = false
+}
+
 variable "workers" {
   description = "Copies of the worker that runs agents from the queue. 0 means no queue: the app runs them itself."
   type        = number

@@ -89,9 +89,14 @@ def test_the_image_ships_the_certificates_the_terraform_points_at():
 
 
 def test_no_nat_gateway():
-    """It would cost more than the app does. Terraform's own tests can't say that something is absent."""
-    files = list((ROOT / "infra" / "aws").glob("*.tf"))
-    assert files and not [f.name for f in files if "aws_nat_gateway" in f.read_text()]
+    """It would cost more than the app does, so there's none unless it's asked for (ADR 0031)."""
+    infra = ROOT / "infra" / "aws"
+    network = (infra / "network.tf").read_text()
+    made = [block for f in infra.glob("*.tf") for block in f.read_text().split("\nresource ")
+            if block.startswith('"aws_nat_gateway"')]
+    assert len(made) == 1 and "count         = local.nat\n" in made[0] and "nat   = var.nat_gateway ? 1 : 0" in network
+    setting = (infra / "variables.tf").read_text().split('variable "nat_gateway"')[1].split("\n}")[0]
+    assert "default     = false" in setting
 
 
 @pytest.fixture

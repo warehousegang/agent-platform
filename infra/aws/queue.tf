@@ -5,7 +5,7 @@ locals {
   queue = var.workers > 0 ? 1 : 0
 
   # Written so that both containers get the same image and the same way of logging.
-  image = "${aws_ecr_repository.app.repository_url}:${local.running ? var.image_tag : "none"}"
+  image = "${aws_ecr_repository.app.repository_url}:${local.running ? local.image_tag : "none"}"
   log_configuration = {
     logDriver = "awslogs"
     options = {
@@ -108,6 +108,7 @@ resource "aws_ecs_task_definition" "worker" {
   network_mode             = "awsvpc"
   cpu                      = 512
   memory                   = 1024
+  track_latest             = var.release_from != ""
   execution_role_arn       = aws_iam_role.start.arn
   task_role_arn            = aws_iam_role.task["worker"].arn
 

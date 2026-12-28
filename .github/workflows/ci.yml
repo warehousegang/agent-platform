@@ -71,3 +71,27 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: python harness/prove.py
+  release:   # puts a merged version on AWS, once the checks above have passed on main (ADR 0032)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, terraform]
+    runs-on: ubuntu-24.04-arm         # the app runs on ARM
+    timeout-minutes: 60
+    concurrency:                      # one at a time, and never stopped halfway
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write                 # lets this job, and no other, prove to AWS which branch it's for
+    env:
+      AWS_RELEASE_ROLE: ${{ secrets.AWS_RELEASE_ROLE }}
+    steps:
+      - id: ready
+        run: |
+          if [ -n "$AWS_RELEASE_ROLE" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Nothing released: AWS_RELEASE_ROLE isn't set. See infra/aws/README.md"; fi
+      - if: steps.ready.outputs.yes
+        uses: actions/checkout@v4
+      - if: steps.ready.outputs.yes
+        run: docker build -t new .
+      - if: steps.ready.outputs.yes
+        run: python3 infra/aws/release.py new "$(git rev-parse --short=7 HEAD)"

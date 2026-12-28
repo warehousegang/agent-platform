@@ -92,6 +92,7 @@ resource "aws_ecs_task_definition" "app" {
   network_mode             = "awsvpc"
   cpu                      = var.app_cpu # on 256 a demo run takes about 8 seconds, on 512 about 4
   memory                   = var.app_cpu * 2
+  track_latest             = var.release_from != "" # GitHub adds versions too, and the newest is the one to compare with
   execution_role_arn       = aws_iam_role.start.arn
   task_role_arn            = one([for k, r in aws_iam_role.task : r.arn if k == "app"]) # none without a queue or Bedrock
 

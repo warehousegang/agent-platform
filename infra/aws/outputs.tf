@@ -23,3 +23,8 @@ output "mail_dns_records" {
     { type = "CNAME", name = "${t}._domainkey.${var.mail_domain}", value = "${t}.dkim.amazonses.com" }],
   )
 }
+
+output "release_role" {
+  description = "For the AWS_RELEASE_ROLE secret in the GitHub repository."
+  value       = one(aws_iam_role.release[*].arn)
+}

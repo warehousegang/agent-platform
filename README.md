@@ -356,7 +356,8 @@ is stored on GitHub. After that the site and the command line leave those settin
 
 ## Not built yet
 
-* **A real run of clients' settings from GitHub.** It's tested with a stand-in for GitHub's signing.
+* **Automatic checks of clients' settings against the real GitHub.** One client was moved by hand on AWS on 2026-12-28.
+  CI uses a stand-in for GitHub's signing ([ADR 0035](docs/adr/0035-client-settings-in-github.md)).
 * **Short-lived AWS logins for engineers, on real AWS.** They're written and tested against a stand-in
   ([ADR 0037](docs/adr/0037-short-lived-aws-logins.md)).
 * **Reading scans and photos.** A PDF or Word file has to have text in it. One that doesn't is refused, or waits for a

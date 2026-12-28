@@ -117,7 +117,7 @@ pictures, is [here](https://docs.aws.amazon.com/singlesignon/latest/userguide/gs
 4. In Identity Center, under Settings, Actions, Change identity source, choose an external provider and give it that file.
    Copy its ACS URL and issuer URL into the Okta app's Advanced Sign-on Settings.
 5. In Identity Center's settings, enable automatic provisioning. Copy the endpoint and the token straight into the Okta
-   app's Provisioning tab and nowhere else: the token can add people. Leave a slash off the end of the endpoint. Then turn on
+   app's Provisioning tab and nowhere else: the token can add people. Then turn on
    everything under To App.
 6. In the Okta app, assign `aws-access`, and under Push Groups push `aws-engineers` and `aws-admins`. The group that's
    assigned and the groups that are pushed have to be different ones.

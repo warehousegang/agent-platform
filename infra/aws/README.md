@@ -103,6 +103,35 @@ CloudTrail, Event history, which goes back 90 days, or in the `switchyard-audit-
 
 Turning it off, or `terraform destroy`, stops at that bucket until you empty it yourself. That's deliberate.
 
+## AWS logins for engineers
+
+People sign in to AWS through the staff provider and get an hour at a time: engineers can look at logs and health, admins
+can change things ([ADR 0037](../../docs/adr/0037-short-lived-aws-logins.md)). It costs nothing. AWS's own guide, with
+pictures, is [here](https://docs.aws.amazon.com/singlesignon/latest/userguide/gs-okta.html).
+
+1. In the AWS console, in the region the site runs in, open IAM Identity Center and choose Enable, with a single region.
+   This makes the account the head of a new organization. If the account is on AWS's free plan, that ends the plan and its credits.
+2. In Okta, make three groups: `aws-access` with everyone who gets a login, `aws-engineers`, and `aws-admins`. Everyone
+   needs a first name, last name and display name.
+3. In Okta, add the app "AWS IAM Identity Center" from the catalog. On its Sign On tab, save the IdP metadata as a file.
+4. In Identity Center, under Settings, Actions, Change identity source, choose an external provider and give it that file.
+   Copy its ACS URL and issuer URL into the Okta app's Advanced Sign-on Settings.
+5. In Identity Center's settings, enable automatic provisioning. Copy the endpoint and the token straight into the Okta
+   app's Provisioning tab and nowhere else: the token can add people. Then turn on
+   everything under To App.
+6. In the Okta app, assign `aws-access`, and under Push Groups push `aws-engineers` and `aws-admins`. The group that's
+   assigned and the groups that are pushed have to be different ones.
+7. In `terraform.tfvars`, then `terraform apply`:
+
+   ```hcl
+   aws_logins = { engineers = "aws-engineers", admins = "aws-admins" }
+   ```
+
+Sign in from the Okta home page, or on the command line with `aws configure sso`. To take someone's access away, remove them
+from the pushed group first and then from `aws-access`. A login that's already open ends within the hour.
+
+The token lasts a year. Make a new one before then, or changes in Okta stop reaching AWS.
+
 ## A bigger server
 
 `app_cpu = 1024` in `terraform.tfvars` gives the web app a whole CPU and 2 GB instead of half and 1 GB, for about $14 a

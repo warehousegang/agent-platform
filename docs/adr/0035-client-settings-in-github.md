@@ -34,4 +34,5 @@ shouldn't change them alone. This repo is public, and clients' files don't belon
 * A new client is still added on the site first, then fetched into the repo.
 * A setting changed in the database by hand is overwritten by the next merge for that client.
 * Tests on a pull request use the client's real model, so they cost a little.
-* CI uses a stand-in for GitHub's signing. It hasn't been used with real GitHub yet.
+* CI uses a stand-in for GitHub's signing. With real GitHub it was tried by hand on 2026-12-28: one client's file, unchanged,
+  passed its tests on a pull request and was put to use by the merge.

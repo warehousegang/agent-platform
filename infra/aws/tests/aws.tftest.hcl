@@ -7,6 +7,15 @@ mock_provider "aws" {
   mock_data "aws_availability_zones" {
     defaults = { names = ["zone-a", "zone-b", "zone-c"] }
   }
+  mock_data "aws_ssoadmin_instances" {
+    defaults = { arns = ["arn:aws:sso:::instance/ssoins-mock"], identity_store_ids = ["d-mock"] }
+  }
+  mock_data "aws_identitystore_group" {
+    defaults = { group_id = "11111111-2222-3333-4444-555555555555" }
+  }
+  mock_resource "aws_ssoadmin_permission_set" {
+    defaults = { arn = "arn:aws:sso:::permissionSet/ssoins-mock/ps-mock" }
+  }
   mock_data "aws_ec2_managed_prefix_list" {
     defaults = { id = "pl-cloudfront" }
   }
@@ -816,4 +825,59 @@ run "clients_from_github_need_staff" {
   }
 
   expect_failures = [var.clients_repo]
+}
+
+run "nobody_signs_in_to_aws_unless_asked" {
+  assert {
+    condition     = length(aws_ssoadmin_permission_set.people) == 0 && length(aws_ssoadmin_account_assignment.people) == 0
+    error_message = "AWS logins must be off by default."
+  }
+}
+
+run "aws_logins" {
+  variables {
+    aws_logins = { engineers = "aws-engineers", admins = "aws-admins" }
+  }
+
+  assert {
+    condition     = alltrue([for p in aws_ssoadmin_permission_set.people : p.session_duration == "PT1H"]) && length(aws_ssoadmin_permission_set.people) == 2
+    error_message = "Both logins must end after an hour."
+  }
+
+  assert {
+    condition = (
+      length(aws_ssoadmin_account_assignment.people) == 2
+      && alltrue([for a in aws_ssoadmin_account_assignment.people : a.principal_type == "GROUP" && a.target_id == "123456789012"])
+      && data.aws_identitystore_group.people["engineer"].alternate_identifier[0].unique_attribute[0].attribute_value == "aws-engineers"
+      && data.aws_identitystore_group.people["admin"].alternate_identifier[0].unique_attribute[0].attribute_value == "aws-admins"
+    )
+    error_message = "Each group must get its own access, to this account only."
+  }
+
+  assert {
+    condition = alltrue([
+      for a in flatten([for s in jsondecode(aws_ssoadmin_permission_set_inline_policy.engineer[0].inline_policy).Statement : s.Action if s.Effect == "Allow"]) :
+      can(regex("^[a-z]+:(Describe|Get|List|Filter|StartQuery$|StopQuery$|StartLiveTail$)", a))
+    ])
+    error_message = "An engineer may look, and change nothing."
+  }
+
+  assert {
+    condition = length(setsubtract(
+      ["secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue", "s3:GetObject*", "sqs:ReceiveMessage", "ecs:ExecuteCommand",
+      "ecs:DescribeTaskDefinition", "rds-db:connect", "rds-data:*", "sts:AssumeRole"],
+      flatten([for s in jsondecode(aws_ssoadmin_permission_set_inline_policy.engineer[0].inline_policy).Statement : s.Action if s.Effect == "Deny" && s.Resource == "*"])
+    )) == 0
+    error_message = "An engineer must be refused secrets, client mail, queued messages and the database, whatever is allowed later."
+  }
+}
+
+run "aws_logins_need_two_groups" {
+  command = plan
+
+  variables {
+    aws_logins = { engineers = "aws-people", admins = "aws-people" }
+  }
+
+  expect_failures = [var.aws_logins]
 }

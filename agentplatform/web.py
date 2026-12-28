@@ -191,14 +191,14 @@ def approve_tool(name: str, request: Request, ap_session: str | None = Cookie(de
 
     if demo_mode():
         raise HTTPException(403, "the public demo is read-only")
-    p = _admin(ap_session)
-    if isinstance(p, RedirectResponse):
-        return p
+    reviewer = _admin(ap_session)
+    if isinstance(reviewer, RedirectResponse):
+        return reviewer
     if name not in load_all():
         raise HTTPException(404, "tool not found")
-    ok, checks = promote(name, p.user_id, tested_before_release)
+    ok, checks = promote(name, reviewer.user_id, tested_before_release)
     if not ok:
-        return _tools_page(request, p, [f"{c.label}: {c.detail}" for c in checks if not c.passed])
+        return _tools_page(request, reviewer, [f"{c.label}: {c.detail}" for c in checks if not c.passed])
     return RedirectResponse("/admin/tools", status_code=303)
 
 
@@ -720,7 +720,8 @@ def _assigned_configs(conn, fde_id: str) -> list:
     from .config import TenantConfig
 
     rows = conn.execute(
-        """SELECT t.config, coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'roles', u.roles))
+        """SELECT t.config, coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'roles', u.roles)
+                                                   ORDER BY u.id)
                   FILTER (WHERE u.id IS NOT NULL), '[]') AS users
              FROM platform.tenants t LEFT JOIN platform.users u ON u.tenant_id = t.id
             WHERE coalesce(t.config->>'kind', 'client') = 'client'

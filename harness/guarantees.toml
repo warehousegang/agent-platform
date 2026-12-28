@@ -603,6 +603,6 @@ test = "tests/test_tool_approval.py::test_a_version_github_did_not_test_cannot_p
 guarantee = "FDE console"
 name = "whoever built a tool approves it on the site"
 file = "agentplatform/web.py"
-find = "promote(name, p.user_id, tested_before_release)"
+find = "promote(name, reviewer.user_id, tested_before_release)"
 replace = "promote(name, \"someone\", tested_before_release)"
 test = "tests/test_tool_approval.py::test_whoever_built_it_cannot_approve_it"

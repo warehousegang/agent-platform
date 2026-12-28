@@ -26,10 +26,12 @@ def _mount_pages() -> None:
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     from .ingest import router as ingest_router
+    from .live_clients import router as live_router
     from .mailbox import router as mail_router
     from .passkeys import router as passkey_router
     from .settings import demo_mode
     from .sso import router as sso_router
+    from .terminal import router as terminal_router
     from .web import router, sign_in_ways, templates
 
     app.include_router(router)
@@ -37,6 +39,8 @@ def _mount_pages() -> None:
     app.include_router(passkey_router)
     app.include_router(ingest_router)
     app.include_router(mail_router)
+    app.include_router(terminal_router)
+    app.include_router(live_router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
     @app.exception_handler(StarletteHTTPException)

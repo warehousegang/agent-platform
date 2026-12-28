@@ -259,7 +259,8 @@ def run_corrections(client: TenantConfig, k: int, live_model: str | None) -> lis
 
 
 def run_suite(clients: list[TenantConfig], k: int = 5, live_model: str | None = None,
-              evals_dir: Path = ROOT / "evals", own: list[dict] | None = None) -> list[ScenarioResult]:
+              evals_dir: Path = ROOT / "evals", *,
+              own: list[dict] | None = None) -> list[ScenarioResult]:
     """Each client's tests: the shared ones, its own, and its corrected mistakes. ``own`` replaces the kept ones."""
     from .client_files import own_tests
 

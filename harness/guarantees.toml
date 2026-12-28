@@ -507,3 +507,22 @@ file = ".github/workflows/ci.yml"
 find = "needs: [test, terraform]"
 replace = "needs: [terraform]"
 test = "tests/test_release.py::test_only_a_push_to_main_that_passed_can_release"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "a hostile file can open the app's files and the network"
+file = "agentplatform/file_reader.py"
+find = """
+    _close_the_door()
+"""
+replace = """
+"""
+test = "tests/test_read_files.py::test_the_reader_can_reach_nothing"
+
+[[break]]
+guarantee = "sandboxed workers"
+name = "a hostile file can take all the memory"
+file = "agentplatform/file_reader.py"
+find = """apply_limits(request["limits"])"""
+replace = "pass"
+test = "tests/test_read_files.py::test_a_file_cannot_take_all_the_time_or_memory"

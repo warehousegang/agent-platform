@@ -17,8 +17,8 @@
 <form method="post" action="/documents" enctype="multipart/form-data" style="margin-top:20px">
   <div class="two" style="gap:24px 40px">
     <div><label for="file">Choose a file</label>
-      <input id="file" name="file" type="file" accept=".txt,.md,.csv,.eml,text/plain,message/rfc822">
-      <p class="note" style="margin-top:6px">Plain text or a saved email (.eml), up to 1 MB. For a PDF or Word file, paste its text for now.</p>
+      <input id="file" name="file" type="file" accept=".pdf,.docx,.txt,.md,.csv,.eml,text/plain,message/rfc822">
+      <p class="note" style="margin-top:6px">PDF or Word (.docx) up to 5 MB, or plain text or a saved email (.eml) up to 1 MB. A scan or photo has no text to read.</p>
       <label for="title" style="margin-top:20px">Title</label>
       <input id="title" name="title" maxlength="200" placeholder="Taken from the file or the first line if you leave it blank"></div>
     <div><label for="body">Or paste the text</label><textarea id="body" name="body" maxlength="50000" style="min-height:170px"></textarea></div>

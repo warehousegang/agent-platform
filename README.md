@@ -258,7 +258,8 @@ created and started on real AWS on 2026-12-26. Its tests in CI run against a sta
 checked is in
 [ADR 0020](docs/adr/0020-aws-first-slice.md) and [the steps](infra/aws/README.md). A second copy of the app, a standby
 database, a private network and a web firewall are settings, off by default
-([ADR 0031](docs/adr/0031-second-copies-gateway-and-firewall.md)).
+([ADR 0031](docs/adr/0031-second-copies-gateway-and-firewall.md)). So are automatic releases after a merge and a record of
+changes to the AWS account ([ADR 0032](docs/adr/0032-releases-from-github.md)).
 
 ## A real CRM connector, and promotion to stable
 

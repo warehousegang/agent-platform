@@ -499,3 +499,11 @@ file = "agentplatform/serve.py"
 find = """conn.execute("SELECT pg_advisory_lock(hashtextextended('switchyard start', 0))")"""
 replace = """conn.execute("SELECT 1")"""
 test = "tests/test_start_together.py::test_copies_that_start_together_take_turns"
+
+[[break]]
+guarantee = "eval gate"
+name = "a release doesn't wait for the tests and the eval gate"
+file = ".github/workflows/ci.yml"
+find = "needs: [test, terraform]"
+replace = "needs: [terraform]"
+test = "tests/test_release.py::test_only_a_push_to_main_that_passed_can_release"

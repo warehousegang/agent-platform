@@ -668,3 +668,110 @@ run "firewall" {
     error_message = "Only the signed email address of the site may skip AWS's rules."
   }
 }
+
+run "releases_by_hand_and_no_trail_unless_asked_for" {
+  assert {
+    condition = (
+      length(aws_iam_role.release) + length(aws_iam_openid_connect_provider.github) + length(aws_ssm_parameter.image_tag) == 0
+      && length(aws_cloudtrail.account) + length(aws_s3_bucket.audit) == 0
+      && output.release_role == null
+    )
+    error_message = "GitHub gets no way in unless it's asked for."
+  }
+}
+
+run "releases" {
+  variables {
+    release_from = "octo-org@123/octo-repo@456"
+    workers      = 1
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.release[0].assume_role_policy).Statement == [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Principal = { Federated = aws_iam_openid_connect_provider.github[0].arn }
+      Condition = { StringEquals = {
+        "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        "token.actions.githubusercontent.com:sub" = "repo:octo-org@123/octo-repo@456:ref:refs/heads/main"
+      } }
+    }]
+    error_message = "Only the main branch of the named repository may release."
+  }
+
+  assert {
+    condition = {
+      for s in jsondecode(aws_iam_role_policy.release[0].policy).Statement : join(" ", flatten([s.Action])) => flatten([s.Resource])
+      } == {
+      "ecr:GetAuthorizationToken ecs:DescribeTaskDefinition" = ["*"]
+      "ecr:DescribeImages ecr:BatchCheckLayerAvailability ecr:BatchGetImage ecr:InitiateLayerUpload ecr:UploadLayerPart ecr:CompleteLayerUpload ecr:PutImage" = [
+        aws_ecr_repository.app.arn
+      ]
+      "ecs:RegisterTaskDefinition" = [
+        "arn:aws:ecs:us-east-1:123456789012:task-definition/switchyard:*",
+        "arn:aws:ecs:us-east-1:123456789012:task-definition/switchyard-worker:*",
+      ]
+      "ecs:DescribeServices ecs:UpdateService" = [
+        "arn:aws:ecs:us-east-1:123456789012:service/switchyard/app",
+        "arn:aws:ecs:us-east-1:123456789012:service/switchyard/worker",
+      ]
+      "iam:PassRole"     = concat([aws_iam_role.start.arn], [for r in aws_iam_role.task : r.arn])
+      "ssm:PutParameter" = ["arn:aws:ssm:us-east-1:123456789012:parameter/switchyard/image-tag"]
+    }
+    error_message = "The release role may release a version, and nothing else."
+  }
+
+  assert {
+    condition = alltrue([for t in [aws_ecs_task_definition.app, aws_ecs_task_definition.worker[0]] :
+      endswith(jsondecode(t.container_definitions)[0].image, ":abc123")
+    ])
+    error_message = "Turning releases on must not change the version."
+  }
+}
+
+run "an_apply_keeps_the_released_version" {
+  variables {
+    release_from = "octo-org@123/octo-repo@456"
+    image_tag    = "another" # as if the settings file were out of date
+  }
+
+  assert {
+    condition     = endswith(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].image, ":abc123")
+    error_message = "The version comes from the last release, not from the settings file."
+  }
+}
+
+run "releases_need_githubs_numbers" {
+  command = plan
+  variables {
+    release_from = "octo-org/octo-repo"
+  }
+  expect_failures = [var.release_from]
+}
+
+run "audit_trail" {
+  variables {
+    audit_trail = true
+  }
+
+  assert {
+    condition = (
+      aws_cloudtrail.account[0].is_multi_region_trail && aws_cloudtrail.account[0].include_global_service_events
+      && aws_cloudtrail.account[0].enable_log_file_validation && aws_cloudtrail.account[0].enable_logging
+      && aws_cloudtrail.account[0].s3_bucket_name == aws_s3_bucket.audit[0].id
+    )
+    error_message = "Every region and every sign-in must be recorded, in records that show if they were changed."
+  }
+
+  assert {
+    condition = (
+      aws_s3_bucket_public_access_block.audit[0].block_public_policy && aws_s3_bucket_public_access_block.audit[0].restrict_public_buckets
+      && !aws_s3_bucket.audit[0].force_destroy
+      && one(one(aws_s3_bucket_lifecycle_configuration.audit[0].rule).expiration).days == 365
+      && [for s in jsondecode(aws_s3_bucket_policy.audit[0].policy).Statement : s.Condition.StringEquals["aws:SourceArn"] if s.Effect == "Allow"] == [
+        "arn:aws:cloudtrail:us-east-1:123456789012:trail/switchyard", "arn:aws:cloudtrail:us-east-1:123456789012:trail/switchyard",
+      ]
+    )
+    error_message = "Only our own trail may write the records, nobody outside may read them, and they're kept for a year."
+  }
+}

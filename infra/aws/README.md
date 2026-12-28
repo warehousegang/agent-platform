@@ -32,7 +32,37 @@ You need Terraform 1.14 or later, Docker, and the AWS CLI 2.32 or later.
    because it fills the database and runs the evals. Until then the site
    shows a 502 and the log is empty. Then open the address `terraform output url` prints.
 
-A new version is steps 4 and 5 again. If it can't start, ECS goes back to the last one.
+A new version is steps 4 and 5 again, unless GitHub does it (below). If it can't start, ECS goes back to the last one.
+
+## Releases from GitHub
+
+After this, merging a pull request releases it, once the tests pass on main
+([ADR 0032](../../docs/adr/0032-releases-from-github.md)). It costs nothing. Set it up when a version is already running:
+
+1. Get GitHub's numbers for the owner and the repository, and put them in `terraform.tfvars`:
+
+   ```bash
+   gh api repos/OWNER/NAME --jq '"release_from = \"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)\""'
+   ```
+2. `terraform apply`, then `terraform output -raw release_role`.
+3. In the repository's settings, under Secrets and variables, Actions, add a secret named `AWS_RELEASE_ROLE` with that value.
+
+From then on GitHub decides the version, and `image_tag` is ignored. Changes to the Terraform itself still need your own
+`terraform apply`, and if a new version needs one, do it before you merge. Don't apply while a release is running.
+
+**To go back to an older version,** open its run on the Actions page and run the `release` job again. The registry keeps the
+last ten. The database isn't taken back, and the next merge releases the newest version again.
+
+**To stop releases,** delete the secret. To go back to releasing by hand, set `image_tag` to the version that's running,
+remove `release_from` and apply.
+
+## Who changed what in AWS
+
+`audit_trail = true` in `terraform.tfvars` records every change to the AWS account, in every region, for a year. Expect
+a few cents a month: AWS doesn't charge for the first such record, only for keeping it. Find a change in the console under
+CloudTrail, Event history, which goes back 90 days, or in the `switchyard-audit-...` bucket for older ones.
+
+Turning it off, or `terraform destroy`, stops at that bucket until you empty it yourself. That's deliberate.
 
 ## A bigger server
 

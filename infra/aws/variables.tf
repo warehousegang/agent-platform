@@ -14,7 +14,7 @@ variable "alert_email" {
 }
 
 variable "image_tag" {
-  description = "Tag of the image to run. Empty means nothing runs yet: the first apply creates the registry to push to."
+  description = "Tag of the image to run. Empty means nothing runs yet: the first apply creates the registry to push to. Once release_from is set, GitHub decides the version and this is only where it started."
   type        = string
   default     = ""
 }
@@ -78,6 +78,28 @@ variable "nat_gateway" {
 
 variable "firewall" {
   description = "Puts a web firewall (AWS WAF) in front of the site: AWS's own rules, and a limit on requests from one address."
+  type        = bool
+  default     = false
+}
+
+variable "release_from" {
+  description = "The GitHub repository whose main branch may release new versions, with GitHub's own numbers for the owner and the repository: owner@123/name@456. Empty means releases are made by hand."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.release_from == "" || can(regex("^[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.release_from))
+    error_message = "Write it as owner@123/name@456. The numbers stop someone who takes over an abandoned name."
+  }
+
+  validation {
+    condition     = var.release_from == "" || var.image_tag != ""
+    error_message = "Release the first version by hand and set image_tag."
+  }
+}
+
+variable "audit_trail" {
+  description = "Keeps a record of who changed what in the AWS account, for a year."
   type        = bool
   default     = false
 }

@@ -1,0 +1,43 @@
+      <h2 id="tour">A short tour</h2>
+      <p>These are the current screens. Steps 3 and 5 are from the running system on AWS, where Elm Heating is a test company I set up to go through it the way a real client would. The rest are from a local copy of the same app with sample data.</p>
+      <h3>1. Sign in</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-sign-in.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-sign-in.jpg" width="2560" height="1600" loading="lazy" alt="Switchyard sign-in page: a green panel reading AI agents across your companies, with the controls built in, beside a white form with a company ID field, an identity provider button and a passkey button."></a>
+        <figcaption>Staff sign in with the account they already have at their company, or with a passkey if the company has no identity provider.</figcaption>
+      </figure>
+      <h3>2. Add a client</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-add-client.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-add-client.jpg" width="2560" height="2000" loading="lazy" alt="Add a client form with company name, company ID, what their documents are and what to save, manager and staff emails, and a button labeled Test and add this client."></a>
+        <figcaption>A new client is a form, not new code. Its setup is checked and tested first, and only used if every check passes.</figcaption>
+      </figure>
+      <h3>3. Test it before it goes live</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/client-tests.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/client-tests.jpg" width="1390" height="460" loading="lazy" alt="Model and eval history for Elm Heating: Claude Haiku 5.5 ran 7 scenarios 3 times each with a 100% pass rate against a 90% bar and 0 leaks."></a>
+        <figcaption>On AWS: a client moves to Claude only after passing its tests. Here, 7 scenarios ran three times each, with no leaks.</figcaption>
+      </figure>
+      <h3>4. Follow every document</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-documents.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-documents.jpg" width="2560" height="1600" loading="lazy" alt="Documents page listing dealer applications with when each was received, how it arrived, its status and the contact saved, with tabs for waiting, needs a person, done and didn’t finish."></a>
+        <figcaption>Every document a person is allowed to read, and where each one stands. Sample data.</figcaption>
+      </figure>
+      <h3>5. Put it to work</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/client-overview.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/client-overview.jpg" width="1370" height="900" loading="lazy" alt="Elm Heating overview after its first document: one run completed, contact Renee Castillo at Harbor Lane Dental saved, model cost $0.0009, time taken 5.8 seconds."></a>
+        <figcaption>On AWS, the first document: Claude read a test email and saved the right contact in 5.8 seconds, for less than a tenth of a cent. Hours returned is an estimate.</figcaption>
+      </figure>
+      <h3>6. Check what it wasn’t sure about</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-review.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-review.jpg" width="2560" height="1700" loading="lazy" alt="Review page with three runs waiting. The source document says Email: none, please call, but the agent proposed an email address, so the contact wasn’t saved. Buttons read Accept outcome and Reject outcome."></a>
+        <figcaption>The form had no email address and the agent proposed one, so code refused to save it and a person decides. Sample data.</figcaption>
+      </figure>
+      <h3>7. See what was blocked</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-blocked-run.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-blocked-run.jpg" width="2560" height="1620" loading="lazy" alt="Audit trail for one run: the agent tried to read a document while setting another company’s tenant ID and was blocked by policy, a second try found nothing it could see, and the run ended as Needs review."></a>
+        <figcaption>A test run scripted to reach for another company’s data. Policy blocks the first try, the database hides the document on the second, and a person is asked to look.</figcaption>
+      </figure>
+      <h3>8. See what it was worth</h3>
+      <figure class="sy-shot">
+        <a href="../../assets/switchyard/tour-portfolio.jpg" aria-label="Open full-size screenshot"><img src="../../assets/switchyard/tour-portfolio.jpg" width="2560" height="1700" loading="lazy" alt="Portfolio page with hours returned after review, documents handled, mistakes stopped before saving and model cost per document, then the same figures for each company. The figures are marked Estimate or Simulated."></a>
+        <figcaption>The view across companies, showing totals and never their documents. The figures here are sample data, and the page marks them as simulated or estimated.</figcaption>
+      </figure>
+

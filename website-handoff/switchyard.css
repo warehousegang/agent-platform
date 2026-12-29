@@ -1,6 +1,6 @@
 /* Homepage: switchyard feature, in the app's own green and white */
 .switchyard-feature, .theme-switchyard main.site { --sy-deep: #0a3b32; --sy-green: #0b5748; --sy-mint: #9cc4b8; --sy-pale: #cfe3dd; --sy-tint: #f4f7f6; --sy-ink: #16211f; --sy-muted: #55625f; --sy-line: #d9dfdd; }
-.switchyard-feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 48px; border: 1px solid var(--sy-line); border-radius: 16px; overflow: hidden; background: #fff; color: #fff; }
+.switchyard-feature { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 48px; border: 1px solid var(--sy-line); border-radius: 16px; overflow: hidden; background: #fff; color: #fff; }
 .switchyard-feature p { margin: 0; }
 .sy-copy { padding: clamp(30px, 4.5vw, 56px); background: var(--sy-deep); }
 .sy-visual { display: flex; flex-direction: column; justify-content: center; padding: clamp(24px, 3.5vw, 44px); background: #fff; }

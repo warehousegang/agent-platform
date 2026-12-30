@@ -12,4 +12,7 @@ build/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfvars.*
+!*.tfvars.example
+.idea/
 *.tfplan

@@ -111,14 +111,15 @@ pictures, is [here](https://docs.aws.amazon.com/singlesignon/latest/userguide/gs
 
 1. In the AWS console, in the region the site runs in, open IAM Identity Center and choose Enable, with a single region.
    This makes the account the head of a new organization. If the account is on AWS's free plan, that ends the plan and its credits.
+   If it's already on, look under Settings, Identity source: step 4 replaces whatever provider is there.
 2. In Okta, make three groups: `aws-access` with everyone who gets a login, `aws-engineers`, and `aws-admins`. Everyone
    needs a first name, last name and display name.
 3. In Okta, add the app "AWS IAM Identity Center" from the catalog. On its Sign On tab, save the IdP metadata as a file.
 4. In Identity Center, under Settings, Actions, Change identity source, choose an external provider and give it that file.
    Copy its ACS URL and issuer URL into the Okta app's Advanced Sign-on Settings.
 5. In Identity Center's settings, enable automatic provisioning. Copy the endpoint and the token straight into the Okta
-   app's Provisioning tab and nowhere else: the token can add people. Then turn on
-   everything under To App.
+   app's Provisioning tab and nowhere else: the token can add people. Then, under
+   To App, turn on creating, updating and deactivating users.
 6. In the Okta app, assign `aws-access`, and under Push Groups push `aws-engineers` and `aws-admins`. The group that's
    assigned and the groups that are pushed have to be different ones.
 7. In `terraform.tfvars`, then `terraform apply`:
@@ -127,8 +128,13 @@ pictures, is [here](https://docs.aws.amazon.com/singlesignon/latest/userguide/gs
    aws_logins = { engineers = "aws-engineers", admins = "aws-admins" }
    ```
 
-Sign in from the Okta home page, or on the command line with `aws configure sso`. To take someone's access away, remove them
-from the pushed group first and then from `aws-access`. A login that's already open ends within the hour.
+Sign in at the dual-stack access portal address on Identity Center's dashboard, and click a level there before opening any
+other AWS page. On the command line, use `aws configure sso`. Two errors we met: "User is not assigned to this application"
+means the person isn't in `aws-access`, and Okta's "Bad SAML request" came from opening the IPv4-only portal address,
+most likely because Okta had the dual-stack ACS URL.
+
+To take someone's access away, remove them from the pushed group first and then from `aws-access`. A login that's already
+open ends within the hour.
 
 The token lasts a year. Make a new one before then, or changes in Okta stop reaching AWS.
 

@@ -27,4 +27,5 @@ rights. An engineer who only needs the logs would have to be given that, and nob
 * The old user with full rights stays, for when the provider is down. It isn't limited to an hour, and an admin could
   still make new users and keys.
 * The first setup is by hand, because AWS and the provider have to trust each other before Terraform can look up a group.
-* CI runs this against a stand-in for AWS. It hasn't been used with real AWS yet.
+* CI runs this against a stand-in for AWS. With real AWS and Okta it was tried by hand on 2026-12-29: one person signed in
+  at both levels. The engineer saw the app's logs and couldn't list the secrets. The admin could.
